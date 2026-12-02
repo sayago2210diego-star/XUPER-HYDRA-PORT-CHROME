@@ -1,0 +1,10 @@
+{
+  "version": "3.1.96",
+  "name": "XuperTV",
+  "minWebos": "1.0.0",
+  "ipkUrl": "https://github.com/cristianco7/XUPER-HYDRA-PORT-WEBOS/releases/download/v3.1.96/com.webosflux.xuptertv.fidelity_3.1.96_all.ipk",
+  "sha256": "2773AEC44FCBCE35756A03852BEFAA000D28A84DF2E814C977D7CA85046778A6",
+  "changelog": "v3.1.96: ANIME ya no muestra películas familiares que el portal etiqueta mal como anime. El portal mete Mickey, el especial de Navidad de Dasher, Duggee y otras caricaturas dentro de su propia fila Película de Anime; la app las descarta del anime y las deja en INFANTIL, que es donde corresponden. El banner de anime queda con Chainsaw Man, One Piece, Naruto, Black Clover, Bleach y Doumo. Mantiene lo de 3.1.95: PELÍCULA y SERIES toman la fila de estrenos del portal, INFANTIL y ANIME su propia fila curada, y vuelve la sección Novedades 2026 con Tráiler, HBO, Prime Video y Apple TV+ completas. Sigue incluyendo lo de 3.1.92 (el banner no repite las tarjetas de abajo), 3.1.91 (aviso de carga, diez carátulas por fila, tarjetas con título, pestaña PELÍCULA) y 3.1.90 (feedback de catálogo con reintento, foco unificado, DialogManager, tipografía en 720p, cache keys, TV en vivo con último canal, recientes e infobar, y badge de Modo Fluido).",
+  "releaseDate": "2026-12-01",
+  "releasedAt": "2026-12-02T05:43:30Z"
+}

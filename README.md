@@ -1,5 +1,5 @@
 <div align="center">
-
+``
 # XuperTV para LG webOS
 
 **Port comunitario de XuperTV para televisores LG webOS** — aplicación HTML/CSS/JS con catálogo, TV en vivo, navegación con mando, reproducción directa y relay FFmpeg local para títulos que lo necesitan.
@@ -18,6 +18,13 @@
 [Contribuir](#contribuir)
 
 </div>
+> [!WARNING]
+> ## ⚠️ REQUISITOS OBLIGATORIOS PARA USAR EN PC / CHROME
+> ### Para que el programa funcione en tu computadora, DEBÉS tener instalados ambos programas previamente:
+> 
+> ### 1. 🟢 [DESCARGAR NODE.JS (v18 o superior)](https://nodejs.org)
+> ### 2. 🐍 [DESCARGAR PYTHON (v3.x)](https://python.org)
+> *(⚠️ Al instalar Python en Windows, marcá obligatoriamente la casilla **"Add Python to PATH"**).*
 
 > **Créditos al proyecto original:** Este repositorio está basado en el port original de **LG webOS** creado por [**cristianco7 (CristiancoDEV)**](https://github.com/cristianco7/XUPER-HYDRA-PORT-WEBOS) (`https://github.com/cristianco7/XUPER-HYDRA-PORT-WEBOS`), adaptado aquí para ejecutarse también de forma nativa en un servidor local desde Google Chrome (`INICIAR-CHROME.bat` / `node tools/chrome-server.mjs --open`).
 

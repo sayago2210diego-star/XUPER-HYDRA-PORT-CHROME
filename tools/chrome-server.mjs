@@ -53,6 +53,11 @@ function detectDesktopFfmpeg() {
   if (process.env.FFMPEG_PATH) candidates.push(process.env.FFMPEG_PATH);
   if (process.platform === "win32") {
     candidates.push(path.join(rootDir, "tools", "vendor", "ffmpeg.exe"));
+    if (process.env.LOCALAPPDATA) {
+      candidates.push(
+        path.join(process.env.LOCALAPPDATA, "XuperTV", "runtime", "ffmpeg.exe")
+      );
+    }
     candidates.push("C:\\ffmpeg\\bin\\ffmpeg.exe");
     if (process.env.LOCALAPPDATA) {
       candidates.push(
@@ -163,6 +168,8 @@ const MIME_TYPES = {
   ".ico": "image/x-icon",
   ".woff": "font/woff",
   ".woff2": "font/woff2",
+  ".otf": "font/otf",
+  ".ttf": "font/ttf",
   ".srt": "text/plain; charset=utf-8",
   ".vtt": "text/vtt; charset=utf-8",
 };
@@ -224,6 +231,14 @@ function sendJson(res, status, data) {
   res.end(json);
 }
 
+function rewriteLocalUrl(urlStr) {
+  if (typeof urlStr !== "string" || !urlStr) return urlStr;
+  if (/^http:\/\/127\.0\.0\.1:8787\//i.test(urlStr)) {
+    return urlStr.replace(/^http:\/\/127\.0\.0\.1:8787\//i, "/_relay/127.0.0.1:8787/");
+  }
+  return urlStr.replace(/^http:\/\/127\.0\.0\.1:\d+\/(media|hls|sub)\//i, "/$1/");
+}
+
 // Chrome cannot decode raw MPEG-TS VOD directly in `<video>`, whereas `proxy.js`
 // already exposes a virtual HLS playlist (`/media/<token>/stream.m3u8`) via `ts-indexer.js`
 // that `hls.js` plays natively in Chrome.
@@ -240,17 +255,104 @@ function adaptResponseForBrowser(methodName, data) {
     data.mime = "application/vnd.apple.mpegurl";
     data.isHls = true;
   }
+  if (typeof data.proxyPath === "string") {
+    data.proxyPath = rewriteLocalUrl(data.proxyPath);
+  }
+  if (Array.isArray(data.subtitles)) {
+    data.subtitles = data.subtitles.map((sub) =>
+      sub && typeof sub === "object" && typeof sub.url === "string"
+        ? { ...sub, url: rewriteLocalUrl(sub.url) }
+        : sub
+    );
+  }
   return data;
+}
+
+let cachedProxyMod = null;
+function getProxyPort() {
+  try {
+    if (!cachedProxyMod) {
+      cachedProxyMod = require(path.join(svcDir, "proxy.js"));
+    }
+    return cachedProxyMod && typeof cachedProxyMod.port === "function"
+      ? Number(cachedProxyMod.port()) || 0
+      : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function forwardLocalHttp(req, res, targetPort, targetPath, rewritePlaylistPort) {
+  const fwdHeaders = { ...req.headers };
+  delete fwdHeaders.host;
+  delete fwdHeaders.connection;
+  const upReq = http.request(
+    {
+      hostname: "127.0.0.1",
+      port: targetPort,
+      path: targetPath,
+      method: req.method,
+      headers: fwdHeaders,
+    },
+    (upRes) => {
+      const ct = String(upRes.headers["content-type"] || "");
+      const isPlaylist =
+        rewritePlaylistPort &&
+        (/\.m3u8(?:$|\?)/i.test(targetPath) || /mpegurl/i.test(ct));
+      if (isPlaylist) {
+        const chunks = [];
+        upRes.on("data", (chunk) => chunks.push(chunk));
+        upRes.on("end", () => {
+          if (res.writableEnded) return;
+          const prefixRe = new RegExp(`http://127\\.0\\.0\\.1:${rewritePlaylistPort}/`, "g");
+          const body = Buffer.concat(chunks)
+            .toString("utf8")
+            .replace(prefixRe, "/");
+          const outHeaders = { ...upRes.headers };
+          delete outHeaders["transfer-encoding"];
+          outHeaders["content-length"] = Buffer.byteLength(body);
+          outHeaders["access-control-allow-origin"] = "*";
+          res.writeHead(upRes.statusCode || 200, outHeaders);
+          res.end(body);
+        });
+        return;
+      }
+      const outHeaders = { ...upRes.headers };
+      outHeaders["access-control-allow-origin"] = "*";
+      res.writeHead(upRes.statusCode || 200, outHeaders);
+      upRes.pipe(res);
+    }
+  );
+  upReq.on("error", (err) => {
+    if (!res.headersSent && !res.writableEnded) {
+      res.writeHead(502, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end((err && err.message) || "Upstream proxy error");
+    } else if (!res.writableEnded) {
+      res.end();
+    }
+  });
+  req.on("close", () => {
+    if (!res.writableFinished) {
+      try {
+        upReq.destroy();
+      } catch {}
+    }
+  });
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    req.pipe(upReq);
+  } else {
+    upReq.end();
+  }
 }
 
 function serveStatic(req, res, pathname) {
   let relPath = pathname === "/" ? "/index.html" : pathname;
-  if (relPath === "/favicon.ico") relPath = "/images/icon.png";
+  if (relPath === "/favicon.ico") relPath = "/assets/original/welcome/icon_app.png";
   if (
     relPath === "/images/logo-mark.png" &&
     !fs.existsSync(path.join(fidelityDir, "images", "logo-mark.png"))
   ) {
-    relPath = "/images/icon-xuper-cristiancodev.png";
+    relPath = "/assets/original/welcome/icon_app.png";
   }
   try {
     relPath = decodeURIComponent(relPath);
@@ -373,7 +475,7 @@ const server = http.createServer((req, res) => {
                 finished = true;
                 clearTimeout(timer);
                 if (sResp && sResp.returnValue !== false) {
-                  sendJson(res, 200, sResp);
+                  sendJson(res, 200, adaptResponseForBrowser("resolveSmooth", sResp));
                 } else {
                   sendJson(res, 200, adaptResponseForBrowser(methodName, resp));
                 }
@@ -410,6 +512,27 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (pathname.startsWith("/_relay/127.0.0.1:8787/")) {
+    const relayPath = req.url.replace(/^\/_relay\/127\.0\.0\.1:8787/, "") || "/";
+    forwardLocalHttp(req, res, 8787, relayPath, 0);
+    return;
+  }
+
+  if (
+    pathname.startsWith("/media/") ||
+    pathname.startsWith("/hls/") ||
+    pathname.startsWith("/sub/")
+  ) {
+    const proxyPort = getProxyPort();
+    if (!proxyPort) {
+      res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Media proxy not started");
+      return;
+    }
+    forwardLocalHttp(req, res, proxyPort, req.url, proxyPort);
+    return;
+  }
+
   if (req.method === "GET" || req.method === "HEAD") {
     if (serveStatic(req, res, pathname)) return;
   }
@@ -420,16 +543,42 @@ const server = http.createServer((req, res) => {
   });
 });
 
+function findWindowsBrowserExe(preferEdge = false) {
+  const chromeCandidates = [
+    path.join(process.env.ProgramFiles || "C:\\Program Files", "Google\\Chrome\\Application\\chrome.exe"),
+    path.join(process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Google\\Chrome\\Application\\chrome.exe"),
+    path.join(process.env.LocalAppData || "", "Google\\Chrome\\Application\\chrome.exe"),
+  ];
+  const edgeCandidates = [
+    path.join(process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Microsoft\\Edge\\Application\\msedge.exe"),
+    path.join(process.env.ProgramFiles || "C:\\Program Files", "Microsoft\\Edge\\Application\\msedge.exe"),
+    path.join(process.env.LocalAppData || "", "Microsoft\\Edge\\Application\\msedge.exe"),
+  ];
+  const ordered = preferEdge
+    ? [...edgeCandidates, ...chromeCandidates]
+    : [...chromeCandidates, ...edgeCandidates];
+  const found = ordered.find((p) => p && fs.existsSync(p));
+  if (found) return found;
+  for (const binName of preferEdge ? ["msedge.exe", "chrome.exe"] : ["chrome.exe", "msedge.exe"]) {
+    const res = spawnSync("where.exe", [binName], { encoding: "utf8" });
+    if (res.status === 0 && res.stdout) {
+      const first = res.stdout.split(/\r?\n/).map((l) => l.trim()).find(Boolean);
+      if (first && fs.existsSync(first)) return first;
+    }
+  }
+  return "";
+}
+
 function openInChrome(url) {
   if (process.platform === "win32") {
-    const chromeCandidates = [
-      path.join(process.env.ProgramFiles || "C:\\Program Files", "Google\\Chrome\\Application\\chrome.exe"),
-      path.join(process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Google\\Chrome\\Application\\chrome.exe"),
-      path.join(process.env.LocalAppData || "", "Google\\Chrome\\Application\\chrome.exe"),
-    ];
-    const chromeExe = chromeCandidates.find((p) => p && fs.existsSync(p));
-    if (chromeExe) {
-      spawn(chromeExe, [url], { detached: true, stdio: "ignore" }).unref();
+    const preferEdge = args.includes("--edge");
+    const appMode = args.includes("--app");
+    const browserExe = findWindowsBrowserExe(preferEdge);
+    if (browserExe) {
+      const label = /msedge\.exe$/i.test(browserExe) ? "Microsoft Edge" : "Google Chrome";
+      console.log(` Abriendo en ${label}${appMode ? " (modo ventana)" : ""}...`);
+      const launchArgs = appMode ? [`--app=${url}`] : [url];
+      spawn(browserExe, launchArgs, { detached: true, stdio: "ignore" }).unref();
       return;
     }
     spawn("cmd", ["/c", "start", "", url], { detached: true, stdio: "ignore" }).unref();
@@ -457,7 +606,7 @@ server.listen(PORT, HOST, () => {
   require(path.join(svcDir, "index.js"));
   console.log("");
   console.log("==============================================================");
-  console.log(` XuperTV Chrome Local Server listo en: ${appUrl}`);
+  console.log(` Hydra Launcher Local Server listo en: ${appUrl}`);
   console.log(` Metodos del servicio cargados: ${Object.keys(lunaHandlers).length}`);
   console.log(
     ` FFmpeg escritorio (Modo Fluido): ${

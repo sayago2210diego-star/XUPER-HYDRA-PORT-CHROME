@@ -1207,7 +1207,7 @@
       {
         id: "about",
         label: "Sobre nosotros",
-        desc: "Versión y actualizaciones",
+        desc: "Información de la aplicación",
         group: "Sistema",
       },
     ],
@@ -3253,11 +3253,11 @@
           railMark = e("div", "tabs-mark"),
           markImg = e("img", "tabs-mark-img"),
           railText = e("div", "tabs-brand-text");
-        markImg.src = "images/logo-mark.png";
-        markImg.alt = "Xuper";
+        markImg.src = "assets/original/welcome/icon_app.png";
+        markImg.alt = "Hydra Launcher";
         railMark.appendChild(markImg);
-        (railText.appendChild(e("div", "tabs-word", "XUPER PORT WEBOS")),
-          railText.appendChild(e("div", "tabs-tag", "Por CristiancoDEV")),
+        (railText.appendChild(e("div", "tabs-word", "HYDRA LAUNCHER")),
+          railText.appendChild(e("div", "tabs-tag", "")),
           railBrand.appendChild(railMark),
           railBrand.appendChild(railText),
           i.appendChild(railBrand));
@@ -4981,11 +4981,7 @@
       }
     }
   }
-  var ta = [
-    "https://raw.githubusercontent.com/cristianco7/XUPER-HYDRA-PORT-WEBOS/main/version.json",
-    "https://raw.githubusercontent.com/cristianco7/XUPER-HYDRA-PORT-WEBOS/feature/catalog-webos-compat/version.json",
-    "https://cdn.jsdelivr.net/gh/cristianco7/XUPER-HYDRA-PORT-WEBOS@main/version.json",
-  ];
+  var ta = [];
   function aa(e) {
     for (
       var t = String(e || "")
@@ -8413,12 +8409,12 @@
       (ze.addons = Wa()),
       (ze.share = (function () {
         var t = e("div", "settings-panel share-panel");
-        (t.appendChild(e("div", "share-head", "Compartir XuperTV")),
+        (t.appendChild(e("div", "share-head", "Compartir Hydra Launcher")),
           t.appendChild(
             e(
               "div",
               "share-sub",
-              "Instala XuperTV en cualquier otro televisor LG webOS de tu hogar o de tus amigos directamente desde el instalador IPK."
+              "Comparte Hydra Launcher con tu familia o amigos para disfrutar del catálogo directamente desde el navegador."
             )
           ));
         var a = e("div", "share-free");
@@ -8427,7 +8423,7 @@
             e(
               "div",
               "share-free-text",
-              "Esta aplicación es y siempre será gratuita y sin fines de lucro. No compres suscripciones ni pagues a intermediarios."
+              "Esta aplicación es gratuita y sin fines de lucro. No compres suscripciones ni pagues a intermediarios."
             )
           ),
           t.appendChild(a));
@@ -8443,39 +8439,11 @@
             e(
               "div",
               "share-warning-text",
-              "Si alguien intentó cobrarte por esta app, repórtalo en nuestra comunidad. El código y las descargas son abiertas."
+              "Si alguien intentó cobrarte por esta app, no pagues por ella. Hydra Launcher es de uso gratuito."
             )
           ),
           t.appendChild(i));
-        var n = e("div", "share-qr-box"),
-          r = e("img", "share-qr");
-        ((r.src = "assets/original/settings/qr_telegram.png"),
-          (r.alt = "Telegram QR"),
-          n.appendChild(r));
-        var o = e("div", "share-qr-text");
-        return (
-          o.appendChild(
-            e("div", "share-qr-title", "Canal oficial de novedades y soporte")
-          ),
-          o.appendChild(
-            e(
-              "div",
-              "share-qr-line",
-              "Únete a nuestro canal para descargar las versiones más recientes, reportar incidencias y conocer nuevas funciones."
-            )
-          ),
-          o.appendChild(e("div", "share-qr-handle", "@CristiancoDEV")),
-          o.appendChild(
-            e(
-              "div",
-              "share-qr-url",
-              "https://github.com/cristianco7/XUPER-HYDRA-PORT-WEBOS"
-            )
-          ),
-          n.appendChild(o),
-          t.appendChild(n),
-          t
-        );
+        return t;
       })()),
       (ze.playback = (function () {
         var t = Fa("Configuración global de reproducción");
@@ -9121,15 +9089,9 @@
             e(
               "div",
               "fb-qr-note",
-              "Escanee el código QR para enviar sugerencias o comentarios."
+              "Usa la sección Diagnóstico si necesitas verificar el estado de red o reproducción."
             )
           ));
-        var a = e("div", "fb-qr");
-        var img = e("img", "fb-qr-img");
-        ((img.src = "assets/original/settings/qr_telegram.png"),
-          (img.alt = "WebOs PortXuper Chat"),
-          a.appendChild(img),
-          t.appendChild(a));
         var i = e("div", "fb-help focusable", "Ayuda");
         return ((i._activate = function () { }), t.appendChild(i), t);
       })()),
@@ -9141,64 +9103,27 @@
             e(
               "div",
               "sp-about-body",
-              "Xuper TV se dedica a ofrecer a los usuarios una amplia variedad de recursos de alta calidad. Aquí encontrarás miles de películas, series, animes y canales en vivo, todo reunido en un solo lugar. Brindamos una experiencia estable, diversa y siempre actualizada, además de contenidos gratuitos para disfrutar."
+              "Hydra Launcher ofrece acceso rápido a películas, series, animes y canales en vivo reunidos en un solo lugar, optimizado para ejecutarse directamente en tu navegador."
             )
           ));
         var a = e(
           "div",
           "sp-about-port",
-          "Port para LG webOS realizado por CristiancoDEV"
+          "Hydra Launcher"
         );
         ((a.style.top = "380px"), t.appendChild(a));
-        var n = e("div", "sp-about-mail"),
-          r = e("img");
-        ((r.src = "assets/original/settings/vod_email_icon.png"),
-          (r.alt = ""),
-          n.appendChild(r),
-          n.appendChild(e("span", null, "escuchamos-tv@outlook.com")),
-          t.appendChild(n));
         var o = e("div", "sp-about-update-box");
         (o.appendChild(
-          e("div", "sp-about-update-title", "Actualizaciones de XuperTV")
+          e("div", "sp-about-update-title", "Hydra Launcher")
         ),
           o.appendChild(
             e(
               "div",
               "sp-about-update-desc",
-              "Versión instalada: v" + APP_VERSION + ". Puedes actualizar la app directamente desde tu televisor sin necesidad de usar un PC."
+              "Versión instalada: v" + APP_VERSION + "."
             )
           ));
-        var s = e("div", "sp-about-update-row"),
-          l = e(
-            "button",
-            "sp-about-update-btn focusable",
-            "Buscar actualizaciones"
-          ),
-          d = e("span", "sp-about-update-msg");
-        return (
-          (l._activate = function () {
-            ((l.textContent = "Comprobando..."),
-              (d.textContent = ""),
-              oa(!1, function (e, t) {
-                ((l.textContent = "Buscar actualizaciones"),
-                  e
-                    ? ((d.textContent = "Error: " + ((e && e.message) || e)),
-                      (d.style.color = "#ef4444"))
-                    : t && t.updateAvailable
-                      ? ((d.textContent =
-                        "¡Nueva versión disponible: v" + t.latestVersion + "!"),
-                        (d.style.color = "#22c55e"))
-                      : ((d.textContent =
-                        "Tienes la versión más reciente (v" + APP_VERSION + ")."),
-                        (d.style.color = "#38bdf8")));
-              }));
-          }),
-          s.appendChild(l),
-          s.appendChild(d),
-          o.appendChild(s),
-          t.appendChild(o),
-          t
-        );
+        return (t.appendChild(o), t);
       })()),
       ze))
       ze.hasOwnProperty(p) && be.appendChild(ze[p]);
@@ -14617,12 +14542,7 @@
     } catch (e) {
       console.error("loadLiveChannels error:", e);
     }
-    (setTimeout(function () {
-      try {
-        oa(!0);
-      } catch (e) { }
-    }, 6e3),
-      (window.__xuper = {
+    ((window.__xuper = {
         version: "4.34.4",
         state: X,
         vod: l,

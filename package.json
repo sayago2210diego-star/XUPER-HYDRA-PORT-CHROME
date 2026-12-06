@@ -1,0 +1,12 @@
+{
+  "name": "xupertv-chrome",
+  "version": "3.1.96",
+  "private": true,
+  "description": "XuperTV port webOS running in browser",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "build": "node --check server.mjs tools/chrome-server.mjs",
+    "lint": "node --check server.mjs tools/chrome-server.mjs"
+  }
+}

@@ -19,18 +19,15 @@
 
 </div>
 
-> [!WARNING]
-> ## ⚠️ Requisitos obligatorios para usar en PC / Chrome
+> [!NOTE]
+> ## 💻 Usar en PC (Windows · Google Chrome o Microsoft Edge)
 >
-> Para que el programa funcione en tu computadora, **DEBÉS tener instalados ambos programas previamente**:
->
-> 1. 🟢 [**Node.js** (v18 o superior)](https://nodejs.org)
-> 2. 🐍 [**Python** (v3.x)](https://python.org)
->
-> ⚠️ Al instalar Python en Windows, marcá obligatoriamente la casilla **"Add Python to PATH"**.
+> Solo haz doble clic en **`INICIAR-CHROME.bat`** (o **`ABRIR-HYDRA-CHROME.bat`**):
+> - **Sin instalar Node.js ni Python**: si no tienes Node.js en el equipo, el lanzador descarga automáticamente la versión portable oficial de `node.exe` y `ffmpeg.exe` (para **Modo Fluido**) la primera vez en `%LocalAppData%\XuperTV\runtime`.
+> - **Compatible con Google Chrome y Microsoft Edge** (si no encuentra Chrome, abre automáticamente en Microsoft Edge).
 
 > [!NOTE]
-> **Créditos al proyecto original:** este repositorio está basado en el port original de **LG webOS** creado por [**cristianco7 (CristiancoDEV)**](https://github.com/cristianco7/XUPER-HYDRA-PORT-WEBOS), adaptado aquí para ejecutarse también de forma nativa en un servidor local desde Google Chrome (`INICIAR-CHROME.bat` / `node tools/chrome-server.mjs --open`).
+> **Créditos al proyecto original:** este repositorio está basado en el port original de **LG webOS** creado por [**cristianco7 (CristiancoDEV)**](https://github.com/cristianco7/XUPER-HYDRA-PORT-WEBOS), adaptado aquí para ejecutarse también de forma nativa en un servidor local desde Google Chrome o Microsoft Edge (`INICIAR-CHROME.bat` / `node tools/chrome-server.mjs --open`).
 
 ![Inicio con el catálogo real](docs/screenshots/home.jpg)
 

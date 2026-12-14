@@ -347,12 +347,12 @@ function forwardLocalHttp(req, res, targetPort, targetPath, rewritePlaylistPort)
 
 function serveStatic(req, res, pathname) {
   let relPath = pathname === "/" ? "/index.html" : pathname;
-  if (relPath === "/favicon.ico") relPath = "/assets/original/welcome/icon_app.png";
+  if (relPath === "/favicon.ico") relPath = "/assets/aistudio/logo_af2c7f07.png";
   if (
     relPath === "/images/logo-mark.png" &&
     !fs.existsSync(path.join(fidelityDir, "images", "logo-mark.png"))
   ) {
-    relPath = "/assets/original/welcome/icon_app.png";
+    relPath = "/assets/aistudio/logo_af2c7f07.png";
   }
   try {
     relPath = decodeURIComponent(relPath);
@@ -361,10 +361,15 @@ function serveStatic(req, res, pathname) {
     return true;
   }
 
-  const filePath = path.resolve(fidelityDir, "." + relPath);
+  let baseDir = fidelityDir;
+  let targetRel = "." + relPath;
+  if (relPath.startsWith("/assets/aistudio/")) {
+    baseDir = path.join(rootDir, "public");
+  }
+  const filePath = path.resolve(baseDir, targetRel);
   if (
-    filePath !== fidelityDir &&
-    !filePath.startsWith(fidelityDir + path.sep)
+    filePath !== baseDir &&
+    !filePath.startsWith(baseDir + path.sep)
   ) {
     res.writeHead(403).end("Forbidden");
     return true;

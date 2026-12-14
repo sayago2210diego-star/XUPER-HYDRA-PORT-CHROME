@@ -2086,27 +2086,51 @@ body,
   height: 0 !important;
 }
 
-/* --- 2. Welcome Screen: Minimalist Splash ---------------------------------- */
+/* --- 2. Welcome Screen: Logo-as-Loader Splash ------------------------------- */
+@keyframes hydraLogoLoaderPulse {
+  0% {
+    -webkit-transform: scale(0.95);
+    transform: scale(0.95);
+    opacity: 0.85;
+    -webkit-filter: drop-shadow(0 8px 22px rgba(0, 140, 255, 0.25));
+    filter: drop-shadow(0 8px 22px rgba(0, 140, 255, 0.25));
+  }
+  50% {
+    -webkit-transform: scale(1.04);
+    transform: scale(1.04);
+    opacity: 1;
+    -webkit-filter: drop-shadow(0 12px 38px rgba(0, 170, 255, 0.55));
+    filter: drop-shadow(0 12px 38px rgba(0, 170, 255, 0.55));
+  }
+  100% {
+    -webkit-transform: scale(0.95);
+    transform: scale(0.95);
+    opacity: 0.85;
+    -webkit-filter: drop-shadow(0 8px 22px rgba(0, 140, 255, 0.25));
+    filter: drop-shadow(0 8px 22px rgba(0, 140, 255, 0.25));
+  }
+}
+
 #screen-welcome {
-  background: #141414 -webkit-radial-gradient(center, circle cover, #1c1c1c 0%, #141414 72%) !important;
-  background: #141414 radial-gradient(circle at 50% 45%, #1c1c1c 0%, #141414 72%) !important;
+  background: #141414 -webkit-radial-gradient(center, circle cover, #1c2430 0%, #141414 72%) !important;
+  background: #141414 radial-gradient(circle at 50% 45%, #1c2430 0%, #141414 72%) !important;
 }
 
 .welcome-logo {
   position: absolute !important;
   left: 50% !important;
-  top: 440px !important;
-  width: 140px !important;
-  height: 140px !important;
-  margin-left: -70px !important;
+  top: 250px !important;
+  width: 440px !important;
+  height: 440px !important;
+  margin-left: -220px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  border-radius: 28px !important;
-  overflow: hidden !important;
-  background: rgba(255, 255, 255, 0.06) !important;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8) !important;
+  border-radius: 0 !important;
+  overflow: visible !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 
 .welcome-logo img {
@@ -2114,18 +2138,20 @@ body,
   height: 100% !important;
   object-fit: contain !important;
   display: block !important;
+  -webkit-animation: hydraLogoLoaderPulse 1.8s ease-in-out infinite !important;
+  animation: hydraLogoLoaderPulse 1.8s ease-in-out infinite !important;
 }
 
 .welcome-name {
-  font-size: 48px !important;
-  font-weight: 800 !important;
-  letter-spacing: 5px !important;
-  color: #ffffff !important;
-  text-transform: uppercase !important;
-  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.8) !important;
+  display: none !important;
+}
+
+.welcome-loading {
+  display: none !important;
 }
 
 .welcome-version {
+  top: 720px !important;
   font-size: 19px !important;
   letter-spacing: 2px !important;
   color: #a3a29b !important;
@@ -2180,23 +2206,23 @@ body,
   align-items: center !important;
   margin-right: 28px !important;
   flex-shrink: 0 !important;
-  height: 52px !important;
+  height: 58px !important;
 }
 
 .tabs-mark {
-  width: 46px !important;
-  height: 46px !important;
-  min-width: 46px !important;
-  min-height: 46px !important;
-  border-radius: 12px !important;
-  background: rgba(255, 255, 255, 0.06) !important;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
-  overflow: hidden !important;
+  width: 64px !important;
+  height: 56px !important;
+  min-width: 64px !important;
+  min-height: 56px !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  overflow: visible !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  margin-right: 14px !important;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5) !important;
+  margin-right: 12px !important;
+  box-shadow: none !important;
   flex-shrink: 0 !important;
   position: relative !important;
   box-sizing: border-box !important;
@@ -2204,13 +2230,13 @@ body,
 
 .tabs-mark img,
 .tabs-mark-img {
-  width: 100% !important;
+  width: auto !important;
   height: 100% !important;
-  max-width: 46px !important;
-  max-height: 46px !important;
+  max-width: 64px !important;
+  max-height: 56px !important;
   object-fit: contain !important;
   display: block !important;
-  border-radius: 11px !important;
+  border-radius: 0 !important;
 }
 
 .tabs-brand-text {
@@ -3507,6 +3533,10 @@ body,
   align-items: center !important;
   cursor: pointer !important;
   transition: all 0.15s ease !important;
+}
+
+.settings-item.is-hidden-option {
+  display: none !important;
 }
 
 .settings-icon {

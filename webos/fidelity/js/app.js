@@ -1153,7 +1153,7 @@
       {
         id: "profile",
         label: "Mi cuenta",
-        desc: "Tu perfil en este televisor",
+        desc: "Tu perfil en este navegador",
         group: "Tu cuenta",
       },
       {
@@ -1161,18 +1161,6 @@
         label: "Mi lista",
         desc: "Historial y favoritos",
         group: "Tu cuenta",
-      },
-      {
-        id: "addons",
-        label: "Agregar Addons",
-        desc: "Anime, Cine, Novelas y TDT",
-        group: "Contenido",
-      },
-      {
-        id: "share",
-        label: "Compartir APP",
-        desc: "Instálala en otra TV",
-        group: "Aplicación",
       },
       {
         id: "playback",
@@ -1185,23 +1173,18 @@
         label: "Control parental",
         desc: "Bloqueo de contenido adulto",
         group: "Aplicación",
+        hiddenByDefault: !0,
       },
       {
         id: "display",
         label: "Pantalla y compatibilidad",
-        desc: "Ajuste para TVs con imagen recortada",
+        desc: "Ajuste de escala de interfaz",
         group: "Aplicación",
       },
       {
         id: "netdiag",
         label: "Diagnóstico",
         desc: "Pruebas de red y streaming",
-        group: "Sistema",
-      },
-      {
-        id: "feedback",
-        label: "Ayuda y Feedback",
-        desc: "Comunidad y soporte",
         group: "Sistema",
       },
       {
@@ -1415,8 +1398,10 @@
     } catch (e) { }
     var a = J($, null);
     (a && a.id
-      ? ((Q = a).history && Q.history.length) || (Q.history = [])
-      : ((Q.id = "TV-" + String(Date.now()).slice(-8)),
+      ? ((Q = a),
+        /^TV-/.test(String(Q.id)) && (Q.id = "HYDRA-" + String(Q.id).slice(3), K($, Q)),
+        (Q.history && Q.history.length) || (Q.history = []))
+      : ((Q.id = "HYDRA-" + String(Date.now()).slice(-8)),
         (Q.createdAt = Date.now()),
         K($, Q)),
       Q.favs || (Q.favs = {}),
@@ -1472,6 +1457,8 @@
     Be = [],
     ze = {},
     je = [],
+    parentalOptionVisible = !1,
+    parentMenuItem = null,
     We = "history",
     Xe = {},
     homeRows = {},
@@ -2290,6 +2277,19 @@
       i = !0;
     if ("welcome" === X.screen)
       return (vt(), void (e.preventDefault && e.preventDefault()));
+    if (
+      !e.repeat &&
+      e.ctrlKey &&
+      e.shiftKey &&
+      !e.altKey &&
+      !e.metaKey &&
+      ("KeyX" === e.code || "x" === String(a || "").toLowerCase() || 88 === t)
+    ) {
+      e.preventDefault && e.preventDefault();
+      e.stopPropagation && e.stopPropagation();
+      toggleParentalOption();
+      return;
+    }
     if (window.DialogManager && window.DialogManager.isOpen("urlKeyboard")) {
       if (461 === t || 27 === t || "Back" === a || "GoBack" === a || "Escape" === a) {
         lastBackKeyDown = Date.now();
@@ -3253,8 +3253,8 @@
           railMark = e("div", "tabs-mark"),
           markImg = e("img", "tabs-mark-img"),
           railText = e("div", "tabs-brand-text");
-        markImg.src = "assets/original/welcome/icon_app.png";
-        markImg.alt = "Hydra Launcher";
+        markImg.src = "/assets/aistudio/logo_af2c7f07.png";
+        markImg.alt = "HydraTV Port Chrome";
         railMark.appendChild(markImg);
         (railText.appendChild(e("div", "tabs-word", "HYDRA LAUNCHER")),
           railText.appendChild(e("div", "tabs-tag", "")),
@@ -8369,12 +8369,39 @@
         u[v].classList.add("hidden");
     }
   }
+  function syncParentalOptionVisibility() {
+    if (parentMenuItem) {
+      parentMenuItem.classList.toggle("is-hidden-option", !parentalOptionVisible);
+      parentMenuItem.style.display = parentalOptionVisible ? "" : "none";
+      parentMenuItem.classList.toggle("focusable", !!parentalOptionVisible);
+    }
+    if (!parentalOptionVisible && "settings" === X.screen) {
+      var activeParent = ze.parent && ze.parent.classList.contains("is-active");
+      if (activeParent) {
+        var pbIdx = 0;
+        for (var i = 0; i < j.length; i++) {
+          if ("playback" === j[i].id) {
+            pbIdx = i;
+            break;
+          }
+        }
+        Ua(pbIdx, !1);
+        je[pbIdx] && rt(je[pbIdx]);
+      }
+    }
+  }
+  function toggleParentalOption() {
+    parentalOptionVisible = !parentalOptionVisible;
+    syncParentalOptionVisibility();
+    Yt(parentalOptionVisible ? "Control parental visible" : "Control parental oculto");
+  }
   function Va() {
     ((ye = t("settings-menu")),
       (be = t("settings-right")),
       a(ye),
       a(be),
-      (je = []));
+      (je = []),
+      (parentMenuItem = null));
     for (var n = null, r = 0; r < j.length; r++) {
       var o = j[r];
       if (o.group && o.group !== n) {
@@ -8389,6 +8416,7 @@
         o.desc && c.appendChild(e("div", "settings-desc", o.desc)),
         l.appendChild(c),
         (l._index = r),
+        (l._id = o.id),
         (l._activate = (function (e) {
           return function () {
             Ua(e, !0);
@@ -8401,50 +8429,13 @@
           }
           return !1;
         }),
+        "parent" === o.id && (parentMenuItem = l),
         ye.appendChild(l),
         je.push(l));
     }
+    syncParentalOptionVisibility();
     for (var p in (((ze = {}).profile = za()),
       (ze.history = ja()),
-      (ze.addons = Wa()),
-      (ze.share = (function () {
-        var t = e("div", "settings-panel share-panel");
-        (t.appendChild(e("div", "share-head", "Compartir Hydra Launcher")),
-          t.appendChild(
-            e(
-              "div",
-              "share-sub",
-              "Comparte Hydra Launcher con tu familia o amigos para disfrutar del catálogo directamente desde el navegador."
-            )
-          ));
-        var a = e("div", "share-free");
-        (a.appendChild(e("div", "share-free-badge", "100% GRATIS")),
-          a.appendChild(
-            e(
-              "div",
-              "share-free-text",
-              "Esta aplicación es gratuita y sin fines de lucro. No compres suscripciones ni pagues a intermediarios."
-            )
-          ),
-          t.appendChild(a));
-        var i = e("div", "share-warning");
-        (i.appendChild(
-          e(
-            "div",
-            "share-warning-title",
-            "Protege a tu comunidad contra revendedores"
-          )
-        ),
-          i.appendChild(
-            e(
-              "div",
-              "share-warning-text",
-              "Si alguien intentó cobrarte por esta app, no pagues por ella. Hydra Launcher es de uso gratuito."
-            )
-          ),
-          t.appendChild(i));
-        return t;
-      })()),
       (ze.playback = (function () {
         var t = Fa("Configuración global de reproducción");
         (t.appendChild(
@@ -8590,7 +8581,7 @@
         var s = e("div", "dg-head");
         (i(s, 52, 340, 1380, 44),
           s.appendChild(e("span", "dg-host", "Dominio")),
-          s.appendChild(e("span", "dg-local", "DNS del televisor")),
+          s.appendChild(e("span", "dg-local", "DNS local")),
           s.appendChild(e("span", "dg-state", "Estado")),
           s.appendChild(e("span", "dg-ip", "Dirección real (DNS seguro)")));
         var l = e("div", "dg-list");
@@ -8810,17 +8801,6 @@
                       (X.streamMode || "normal") +
                       (X.streamError ? " | error " + Ka(X.streamError) : "")
                     ));
-                  var dm = (e && e.devMode) || X.devMode;
-                  if (dm) {
-                    t.push(
-                      "Modo Dev LG: " +
-                      (dm.enabled
-                        ? dm.registered
-                          ? "Renovación automática activa 24/7 (lg.pirate.vodka)"
-                          : dm.message || "Activo"
-                        : "No detectado en esta TV")
-                    );
-                  }
                   /* Tiempos reales de arranque: permiten ver de un vistazo si la
                      demora está en resolver la señal o en que el reproductor
                      reciba el primer cuadro (relay/ffmpeg o CDN lento). */
@@ -8991,7 +8971,7 @@
             e(
               "div",
               "pl-tip",
-              "Elige si deseas mostrar contenido y canales clasificados para mayores de edad en este televisor."
+              "Elige si deseas mostrar contenido y canales clasificados para mayores de edad en este navegador."
             )
           ),
           t.appendChild(e("div", "pl-label", "Contenido +18")));
@@ -9031,7 +9011,7 @@
           a = e(
             "div",
             "sp-global-note",
-            "La compatibilidad 720p se aplica al instalar esta versión. Este ajuste no reduce ni modifica la superficie de vídeo."
+            "Ajusta la escala de la interfaz para pantallas HD o de alta densidad. Este ajuste no reduce ni modifica la superficie de vídeo."
           ),
           i = e("div", "pb-row"),
           n = [
@@ -9073,27 +9053,6 @@
               i.appendChild(r));
           })({ id: n[r].id, label: n[r].label, index: r });
         return (t.appendChild(i), t);
-      })()),
-      (ze.feedback = (function () {
-        var t = e("div", "settings-panel");
-        (t.appendChild(e("div", "fb-title", "Ayuda y Feedback")),
-          t.appendChild(e("div", "fb-hr")),
-          t.appendChild(
-            e(
-              "div",
-              "fb-contact",
-              "Si tiene alguna duda, puede ponerse en contacto con nosotros a través de los siguientes medios:"
-            )
-          ),
-          t.appendChild(
-            e(
-              "div",
-              "fb-qr-note",
-              "Usa la sección Diagnóstico si necesitas verificar el estado de red o reproducción."
-            )
-          ));
-        var i = e("div", "fb-help focusable", "Ayuda");
-        return ((i._activate = function () { }), t.appendChild(i), t);
       })()),
       (ze.about = (function () {
         var t = e("div", "settings-panel");
@@ -9139,8 +9098,12 @@
           break;
         }
     e = Number(e) || 0;
-    var n = (j[e] && j[e].id) || "profile",
-      r = t("screen-settings");
+    var n = (j[e] && j[e].id) || "profile";
+    if ("parent" === n && !parentalOptionVisible) {
+      e = 0;
+      n = "profile";
+    }
+    var r = t("screen-settings");
     if (
       (r && r.classList.toggle("is-history-view", "history" === n),
         "profile" === n && ze.profile && be)
@@ -9150,9 +9113,6 @@
     } else if ("history" === n && ze.history && be) {
       var s = ja();
       (be.replaceChild(s, ze.history), (ze.history = s));
-    } else if ("addons" === n && ze.addons && be) {
-      var l = Wa();
-      (be.replaceChild(l, ze.addons), (ze.addons = l));
     } else
       "netdiag" === n &&
         ze.netdiag &&
@@ -9206,11 +9166,10 @@
     a.innerHTML = W.profile;
     header.appendChild(a);
     var info = e("div", "account-profile-info");
-    info.appendChild(e("div", "account-number", Q.id || "XUPER-TV-WEBOS-FLUX"));
+    info.appendChild(e("div", "account-number", Q.id || "HYDRA-LAUNCHER"));
     var badges = e("div", "account-badges-row");
     badges.appendChild(e("span", "account-badge badge-vip", "VIP PREMIUM"));
     badges.appendChild(e("span", "account-badge badge-free", "100% GRATIS"));
-    badges.appendChild(e("span", "account-badge badge-device", "LG WEBOS"));
     info.appendChild(badges);
     header.appendChild(info);
     t.appendChild(header);
@@ -9225,7 +9184,7 @@
     var m2 = e("div", "account-metric-card");
     m2.appendChild(e("div", "am-label", "MOTOR DE VIDEO"));
     m2.appendChild(e("div", "am-val", "Modo Fluido fMP4"));
-    m2.appendChild(e("div", "am-sub", "Demuxer nativo webOS"));
+    m2.appendChild(e("div", "am-sub", "Relay FFmpeg + HLS.js"));
     grid.appendChild(m2);
 
     var m3 = e("div", "account-metric-card");
@@ -9236,31 +9195,15 @@
     t.appendChild(grid);
 
     var n = e("div", "account-actions-row"),
-      r = e("div", "account-action-btn focusable"),
-      o = e("div", "account-action-btn focusable"),
-      s = e("div", "account-action-btn focusable");
+      r = e("div", "account-action-btn focusable");
     r.innerHTML = W.history + "<span>Ver mi lista</span>";
-    o.innerHTML = W.addons + "<span>Administrar Addons</span>";
-    s.innerHTML = W.share + "<span>Compartir APP</span>";
 
     r._activate = function () { Ua("history", !0); };
     r._onMove = function (e) {
-      return "left" === e ? (rt(je[0]), !0) : "right" === e && (rt(o), !0);
-    };
-
-    o._activate = function () { sa(); };
-    o._onMove = function (e) {
-      return "left" === e ? (rt(r), !0) : "right" === e && (rt(s), !0);
-    };
-
-    s._activate = function () { Ua("share", !0); };
-    s._onMove = function (e) {
-      return "left" === e && (rt(o), !0);
+      return "left" === e && (rt(je[0]), !0);
     };
 
     n.appendChild(r);
-    n.appendChild(o);
-    n.appendChild(s);
     t.appendChild(n);
 
     var l = e("div", "account-card");
@@ -9269,7 +9212,7 @@
       e(
         "div",
         "account-card-text",
-        "Tus canales favoritos, el progreso de películas, capítulos vistos y configuración se guardan exclusivamente en la memoria interna de tu televisor LG webOS. Esta app es 100% privada y no transmite datos a servidores externos."
+        "Tus canales favoritos, el progreso de películas, capítulos vistos y configuración se guardan exclusivamente en el almacenamiento local de tu navegador. Esta app es 100% privada y no transmite datos a servidores externos."
       )
     );
     t.appendChild(l);
@@ -9445,12 +9388,12 @@
         case "dns-local-falla":
           return {
             cls: "warn",
-            text: "Tu operador bloquea el DNS del televisor (no devuelve estos dominios). La app ya lo esquiva con su DNS seguro.",
+            text: "Tu operador bloquea el DNS local (no devuelve estos dominios). La app ya lo esquiva con su DNS seguro.",
           };
         case "doh-sin-respuesta":
           return {
             cls: "bad",
-            text: "El DNS seguro no devolvió respuesta. Revisa la conexión del televisor.",
+            text: "El DNS seguro no devolvió respuesta. Revisa tu conexión a internet.",
           };
         case "doh-bloqueado":
           return {
@@ -9607,11 +9550,11 @@
         n.version && P.push("versión " + n.version));
       var O = document.querySelector(".welcome-version"),
         q = O ? String(O.textContent || "").replace(/[^\d.]/g, "") : "";
-      (n.version &&
+        (n.version &&
         q &&
         n.version !== q &&
         P.push(
-          "SERVICIO DESACTUALIZADO (app " + q + "): desenchufa la TV 30 s"
+          "SERVICIO DESACTUALIZADO (app " + q + "): reinicia el servidor local"
         ),
         ($a.textContent = P.join(" · ")));
     }
@@ -9676,7 +9619,7 @@
       (t.textContent = "Analizando…"),
       (i.className = "dg-summary"),
       (i.textContent =
-        "Consultando el DNS del televisor, el DNS seguro y los servidores…"),
+        "Consultando el DNS local, el DNS seguro y los servidores…"),
       a(n),
       n.appendChild(e("div", "dg-row", "Analizando…")));
     var s = !1,
@@ -9756,7 +9699,7 @@
               ? (i.textContent = E)
               : /exist|not found|no disponible/i.test(o)
                 ? (i.textContent =
-                  "El servicio de fondo no está instalado en la TV. Reinstala la app usando el instalador .bat")
+                  "El servicio local no respondió. Verifica que el servidor local siga abierto.")
                 : /timeout|tiempo|espera/i.test(o)
                   ? (i.textContent =
                     "Tiempo de espera agotado. La conexión es muy lenta o el DNS de tu operador no responde.")
@@ -14514,21 +14457,11 @@
     try {
       P("prewarm", {}, function () { });
     } catch (e) { }
-    var e, a;
-    ((e = t("welcome-loading-img")),
-      (a = 1),
-      et && (clearInterval(et), (et = null)),
+    (et && (clearInterval(et), (et = null)),
       tt && (clearTimeout(tt), (tt = null)),
       (tt = setTimeout(function () {
         vt();
-      }, 4500)),
-      (et = setInterval(function () {
-        ++a > 16
-          ? vt()
-          : e &&
-          (e.src =
-            "assets/original/welcome/img_welcome_loading" + a + ".png");
-      }, 250)));
+      }, 3200)));
     try {
       V();
     } catch (e) {

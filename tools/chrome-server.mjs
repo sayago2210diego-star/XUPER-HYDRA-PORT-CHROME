@@ -597,8 +597,37 @@ function openInChrome(url) {
 // does not steal or conflict with our Chrome server.
 server.on("error", (err) => {
   if (err && err.code === "EADDRINUSE" && !explicitPort) {
-    console.warn(`[chrome-server] Puerto ${PORT} ocupado, buscando puerto libre...`);
-    server.listen(0, HOST);
+    const existingUrl = `http://${HOST}:${PORT}`;
+    let settled = false;
+    const fallbackListen = () => {
+      if (settled) return;
+      settled = true;
+      console.warn(`[chrome-server] Puerto ${PORT} ocupado, buscando puerto libre...`);
+      server.listen(0, HOST);
+    };
+    const probeReq = http.get(`${existingUrl}/ping`, { timeout: 1200 }, (probeRes) => {
+      const chunks = [];
+      probeRes.on("data", (c) => chunks.push(c));
+      probeRes.on("end", () => {
+        if (settled) return;
+        try {
+          const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+          if (parsed && parsed.returnValue) {
+            settled = true;
+            console.log(`[chrome-server] Hydra Launcher ya esta ejecutandose en ${existingUrl}`);
+            if (shouldOpenBrowser) openInChrome(existingUrl);
+            setTimeout(() => process.exit(0), 400);
+            return;
+          }
+        } catch {}
+        fallbackListen();
+      });
+    });
+    probeReq.on("error", fallbackListen);
+    probeReq.on("timeout", () => {
+      try { probeReq.destroy(); } catch {}
+      fallbackListen();
+    });
     return;
   }
   console.error("[chrome-server] Error al iniciar servidor:", err && err.message ? err.message : err);

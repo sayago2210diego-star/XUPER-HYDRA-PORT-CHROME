@@ -668,6 +668,37 @@ function forward(e, t, r, n) {
               p(),
               forward(e, t, r, n)
             );
+          if (
+            !t.headersSent &&
+            r &&
+            !r.hlsState &&
+            o.statusCode >= 400 &&
+            416 !== o.statusCode &&
+            r.backupUrls &&
+            r.backupIndex < r.backupUrls.length
+          ) {
+            var bItem = r.backupUrls[r.backupIndex++],
+              bUrl =
+                bItem && "string" == typeof bItem ? bItem : bItem && bItem.url;
+            if (bUrl)
+              return (
+                o.resume(),
+                console.log(
+                  "[proxy] upstream respondió HTTP " +
+                    o.statusCode +
+                    ", reintentando con CDN alternativa: " +
+                    bUrl
+                ),
+                (r.url = bUrl),
+                bItem && bItem.headers && (r.headers = bItem.headers),
+                (r.resolvedIp = ""),
+                (r._retriedProtocol = !1),
+                (r._maskSni = !1),
+                (r._dnsRetry = !1),
+                p(),
+                forward(e, t, r, n)
+              );
+          }
           var a = (o.headers["content-type"] || "").toLowerCase(),
             i = "video/mp2t";
           -1 !== a.indexOf("mp4")
@@ -675,7 +706,7 @@ function forward(e, t, r, n) {
             : (-1 !== a.indexOf("mpegurl") ||
                 (r.url && -1 !== r.url.indexOf(".m3u8"))) &&
               (i = "application/vnd.apple.mpegurl");
-          var l = "application/vnd.apple.mpegurl" === i,
+          var l = o.statusCode < 400 && "application/vnd.apple.mpegurl" === i,
             d = {
               "Content-Type": i,
               "Accept-Ranges": o.headers["accept-ranges"] || "bytes",
@@ -844,6 +875,7 @@ function forward(e, t, r, n) {
             if (
               !t.headersSent &&
               r &&
+              !r.hlsState &&
               r.backupUrls &&
               r.backupIndex < r.backupUrls.length
             ) {
@@ -885,29 +917,44 @@ function forward(e, t, r, n) {
           c.end());
       }
       function p() {
-        var e;
+        var eIdx;
+        try {
+          retryUpstream = null;
+          e.removeListener("close", p);
+          e.removeListener("aborted", p);
+          t.removeListener("close", p);
+          t.removeListener("finish", p);
+          t.removeListener("error", p);
+        } catch (errClean) {}
+        if (c) {
+          try {
+            c.setTimeout(0);
+            c.removeAllListeners("error");
+            c.on("error", function () {});
+          } catch (errReq) {}
+        }
         if (
-          (-1 !== (e = activeUpstreams.indexOf(u)) &&
-            activeUpstreams.splice(e, 1),
+          (-1 !== (eIdx = activeUpstreams.indexOf(u)) &&
+            activeUpstreams.splice(eIdx, 1),
           u.up)
         ) {
           try {
             u.up.unpipe();
-          } catch (e) {}
+          } catch (errUp1) {}
           try {
             "function" == typeof u.up.destroy && u.up.destroy();
-          } catch (e) {}
+          } catch (errUp2) {}
           try {
             u.up.socket && u.up.socket.destroy();
-          } catch (e) {}
+          } catch (errUp3) {}
           u.up = null;
         }
         try {
           u.upstream && u.upstream.abort();
-        } catch (e) {}
+        } catch (errUp4) {}
         try {
           u.upstream && u.upstream.socket && u.upstream.socket.destroy();
-        } catch (e) {}
+        } catch (errUp5) {}
         ((u.upstream = null), (u.res = null), (u.req = null));
       }
     }));

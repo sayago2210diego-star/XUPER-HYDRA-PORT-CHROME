@@ -4304,12 +4304,14 @@
         Ot)
     ) {
       destroyBrowserHls(Ot);
+      clearVideoNodeHandlers(Ot);
       try {
         Ot.pause();
       } catch (e) { }
+      for (; Ot.firstChild;) Ot.removeChild(Ot.firstChild);
       Ot.removeAttribute("src");
       try {
-        ((Ot.src = ""), Ot.load());
+        Ot.load();
       } catch (e) { }
     }
   }
@@ -4342,8 +4344,8 @@
                   P(
                     "resolveLive",
                     e.streamUrl
-                      ? { streamUrl: e.streamUrl }
-                      : { channelCode: e.channelCode },
+                      ? { streamUrl: e.streamUrl, channelCode: e.channelCode || "", name: e.name || "" }
+                      : { channelCode: e.channelCode, name: e.name || "" },
                     function (e, t) {
                       if (a === Nt && "home" === X.screen && 0 === X.tab) {
                         !e && t && D("live", t);
@@ -4780,7 +4782,7 @@
     }
   }
   function Kt(e, t) {
-    (e < 0 && (e = 0), e > F.length - 1 && (e = F.length - 1), (X.channel = e));
+    (e < 0 && (e = 0), e > F.length - 1 && (e = F.length - 1), (X.channel = e), (liveChannelRestored = !0));
     "home" === X.screen && 0 === X.tab && Qt(liveFavoritesOnly, e);
     for (var a = 0; a < Fe.length; a++)
       Fe[a].classList.toggle("is-current", Fe[a]._channel === e);
@@ -12895,8 +12897,8 @@
       oi((Ze = Math.max(0, Math.min(t - 1, Ze + e * a))), t);
     }
   }
-  function zr(skipAbort) {
-    if (livePreviewAdopted) {
+  function zr(skipAbort, keepAdoptedLive) {
+    if (livePreviewAdopted && !keepAdoptedLive) {
       ensureLivePreviewVideoInHome();
       jt();
     }
@@ -12964,12 +12966,11 @@
       try {
         xe.currentTime = 0;
       } catch (e) { }
+      for (; xe.firstChild;) xe.removeChild(xe.firstChild);
       xe.removeAttribute("src");
       try {
-        xe.src = "";
         xe.load();
       } catch (e) { }
-      for (; xe.firstChild;) xe.removeChild(xe.firstChild);
       (xe.classList.remove("is-active"),
         Te && (Te.style.display = "block"),
         (function () {
@@ -13025,7 +13026,7 @@
         var ptT = window.__xuperTiming || (window.__xuperTiming = {});
         ((ptT.playT0 = Date.now()), (ptT.firstFrameMs = -1));
       } catch (e) { }
-      (zr(!!kr(e)), (wr = !1), (gr = e));
+      (zr(!!kr(e) || !!t.skipAbort || "live" === X.playerMode, !!t.keepAdoptedLive || ("live" === X.playerMode && livePreviewAdopted)), (wr = !1), (gr = e));
       "live" === X.playerMode && resetLiveLatencyGuard();
       var i = /^(http:\/\/127\.0\.0\.1:\d+)/.exec(e);
       if ((i && (mr = i[1]), kr(e))) {
@@ -13085,7 +13086,7 @@
            debe dejar el canal parado. Se recarga la señal con un token nuevo,
            sin seek y sin mostrar error fatal. */
         if (
-          (2 === t || 3 === t) &&
+          (2 === t || 3 === t || (4 === t && useBrowserHls)) &&
           "live" === X.playerMode &&
           liveRecoverFromError(t)
         )
@@ -13095,7 +13096,13 @@
           return (
             jr("Reintentando señal con compatibilidad webOS…"),
             void setTimeout(function () {
-              "live" === X.playerMode && Zr === i && Gr(e, { nativeHls: !0 });
+              "live" === X.playerMode &&
+                Zr === i &&
+                Gr(e, {
+                  nativeHls: !0,
+                  keepAdoptedLive: livePreviewAdopted,
+                  skipAbort: !0,
+                });
             }, 0)
           );
         }
@@ -13509,12 +13516,12 @@
          "Conectando". Se detiene el pipeline anterior antes de montar la nueva
          fuente. No se toca currentTime (prohibido en vivo). */
       destroyBrowserHls(xe);
+      for (; xe.firstChild;) xe.removeChild(xe.firstChild);
       try {
         if (xe.currentSrc || xe.getAttribute("src")) {
           (xe.pause(), xe.removeAttribute("src"), xe.load());
         }
       } catch (e) { }
-      for (; xe.firstChild;) xe.removeChild(xe.firstChild);
       xe.removeAttribute("src");
       if (useBrowserHls) {
         try {
@@ -14017,12 +14024,11 @@
       try {
         xeDefault.pause();
       } catch (e) { }
+      for (; xeDefault.firstChild;) xeDefault.removeChild(xeDefault.firstChild);
       xeDefault.removeAttribute("src");
       try {
-        xeDefault.src = "";
         xeDefault.load();
       } catch (e) { }
-      for (; xeDefault.firstChild;) xeDefault.removeChild(xeDefault.firstChild);
       xeDefault.classList.remove("is-active");
     }
     clearVideoNodeHandlers(Ot);
@@ -14359,7 +14365,9 @@
       try {
         if (xe) {
           destroyBrowserHls(xe);
+          clearVideoNodeHandlers(xe);
           xe.pause();
+          for (; xe.firstChild;) xe.removeChild(xe.firstChild);
           xe.removeAttribute("src");
           xe.load();
         }
@@ -14415,7 +14423,12 @@
                   previewStreamUrl = i;
                   previewPayload = resPayload;
                 }
-                (jr(""), pi(), Gr(i));
+                (jr(""),
+                  pi(),
+                  Gr(i, {
+                    keepAdoptedLive: livePreviewAdopted && xe === Ot,
+                    skipAbort: !0,
+                  }));
               }
             }
           ));

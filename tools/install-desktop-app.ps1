@@ -6,6 +6,7 @@
 #>
 [CmdletBinding()]
 param(
+    [string]$TargetDir = '',
     [switch]$NoLaunch,
     [switch]$Quiet
 )
@@ -31,13 +32,13 @@ if (-not (Test-Path -LiteralPath (Join-Path $rootDir 'tools\chrome-server.mjs'))
 }
 
 $baseAppData = $env:LocalAppData
-if (-not $baseAppData) {
+if (-not $baseAppData -and -not $TargetDir) {
     throw "No se pudo determinar la carpeta LocalAppData del usuario."
 }
 
-$installDir = Join-Path $baseAppData 'HydraTV'
+$installDir = if ($TargetDir) { $TargetDir } else { Join-Path $baseAppData 'HydraTV' }
 $installParent = Split-Path -Parent $installDir
-if (-not (Test-Path -LiteralPath $installParent)) {
+if ($installParent -and -not (Test-Path -LiteralPath $installParent)) {
     New-Item -ItemType Directory -Path $installParent -Force | Out-Null
 }
 if (-not (Test-Path -LiteralPath $installDir)) {
@@ -87,7 +88,7 @@ foreach ($fileName in @('ABRIR-HYDRA-CHROME.bat', 'package.json', 'version.json'
 # Herramientas de arranque en navegador
 $dstTools = Join-Path $installDir 'tools'
 New-Item -ItemType Directory -Path $dstTools -Force | Out-Null
-foreach ($toolFile in @('chrome-server.mjs', 'ensure-desktop-runtime.ps1')) {
+foreach ($toolFile in @('chrome-server.mjs', 'ensure-desktop-runtime.ps1', 'install-desktop-app.ps1', 'apply-desktop-update.ps1')) {
     $srcTool = Join-Path $rootDir ("tools\" + $toolFile)
     if (Test-Path -LiteralPath $srcTool) {
         Copy-Item -LiteralPath $srcTool -Destination (Join-Path $dstTools $toolFile) -Force

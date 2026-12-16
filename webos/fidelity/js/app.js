@@ -1,6 +1,6 @@
 !(function () {
   "use strict";
-  var APP_VERSION = "3.2.0";
+  var APP_VERSION = "3.2.1";
   window.APP_VERSION = APP_VERSION;
   /* Iconos vectoriales inline: las fuentes de las TV webOS no incluyen
      glifos ★ ☆ ▶ ⚙ ➕ ni emoji, por eso se dibujan en SVG. */
@@ -1188,6 +1188,12 @@
         group: "Sistema",
       },
       {
+        id: "updates",
+        label: "Actualizaciones",
+        desc: "Buscar e instalar nueva versión",
+        group: "Sistema",
+      },
+      {
         id: "about",
         label: "Sobre nosotros",
         desc: "Información de la aplicación",
@@ -1211,6 +1217,8 @@
         '<svg viewBox="0 0 32 32"><rect x="4" y="6" width="24" height="20" rx="3"/><path d="M13 11l8 5-8 5z"/></svg>',
       netdiag:
         '<svg viewBox="0 0 32 32"><path d="M3 13a19 19 0 0 1 26 0"/><path d="M8 18a12 12 0 0 1 16 0"/><path d="M13 23a6 6 0 0 1 6 0"/><circle cx="16" cy="27.5" r="1.2"/></svg>',
+      updates:
+        '<svg viewBox="0 0 32 32"><path d="M25 14a9 9 0 0 0-15.6-6.1L6 11"/><path d="M6 5v6h6"/><path d="M7 18a9 9 0 0 0 15.6 6.1L26 21"/><path d="M26 27v-6h-6"/></svg>',
       feedback:
         '<svg viewBox="0 0 32 32"><path d="M6 4h15l5 5v19H6z"/><path d="M20 4v6h6M10 16h12M10 21h8"/></svg>',
       about:
@@ -3267,10 +3275,10 @@
           markImg = e("img", "tabs-mark-img"),
           railText = e("div", "tabs-brand-text");
         markImg.src = "/assets/aistudio/logo_af2c7f07.png";
-        markImg.alt = "HydraTV Port Chrome";
+        markImg.alt = "Hydra TV for Chrome";
         railMark.appendChild(markImg);
-        (railText.appendChild(e("div", "tabs-word", "HYDRA LAUNCHER")),
-          railText.appendChild(e("div", "tabs-tag", "")),
+        (railText.appendChild(e("div", "tabs-word", "Hydra TV for Chrome")),
+          railText.appendChild(e("div", "tabs-tag", "v" + APP_VERSION)),
           railBrand.appendChild(railMark),
           railBrand.appendChild(railText),
           i.appendChild(railBrand));
@@ -5000,7 +5008,7 @@
         ((c.id = "du-btn-update"),
           (c._activate = function () {
             !(function () {
-              if (!Ft || !Ft.ipkUrl) return;
+              if (!Ft || (!Ft.ipkUrl && !Ft.downloadUrl)) return;
               zt = !0;
               var i = t("du-status-container");
               i && (i.style.display = "block");
@@ -5013,7 +5021,21 @@
               r && (r.textContent = "Iniciando descarga...");
               o &&
                 (o.textContent =
-                  "Por favor no apagues la TV ni salgas de la aplicación.");
+                  I() && window.PalmServiceBridge
+                    ? "Por favor no apagues la TV ni salgas de la aplicación."
+                    : "No cierres el navegador; la pestaña se recargará sola al finalizar.");
+              function showUpdateError(msgText, subText) {
+                zt = !1;
+                r && (r.textContent = "Error: " + (msgText || "No se pudo completar la actualización"));
+                o && (o.textContent = subText || "Tu instalación actual no sufrió cambios. Intenta de nuevo más tarde.");
+                if (s) {
+                  a(s);
+                  var closeBtn = e("button", "du-btn du-btn-secondary focusable", "Cerrar");
+                  closeBtn._activate = function () { ea(); };
+                  s.appendChild(closeBtn);
+                  rt(closeBtn);
+                }
+              }
               var l = p.serviceId || "com.webosflux.xuptertv.fidelity.service";
               if (I() && window.PalmServiceBridge)
                 try {
@@ -5045,57 +5067,111 @@
                             }, 4e3)));
                     },
                     onFailure: function (t) {
-                      zt = !1;
-                      var i =
-                        (t && t.errorText) || "Error durante la instalación",
-                        n = i;
-                      if (
-                        (/denied|permission|not permitted|method.*not|no existe/i.test(
-                          String(i)
-                        ) &&
-                          (n =
-                            "El instalador de la TV está desactualizado. Desenchufa la TV 30 segundos, vuelve a abrir XuperTV y busca la actualización de nuevo."),
-                          r && (r.textContent = "Error: " + n),
-                          o &&
-                          (o.textContent =
-                            "Comprueba tu red o intenta más tarde."),
-                          s)
-                      ) {
-                        a(s);
-                        var l = e(
-                          "button",
-                          "du-btn du-btn-secondary focusable",
-                          "Cerrar"
-                        );
-                        ((l._activate = function () {
-                          ea();
-                        }),
-                          s.appendChild(l),
-                          rt(l));
+                      var errMsg = (t && t.errorText) || "Error durante la instalación",
+                        friendly = errMsg;
+                      if (/denied|permission|not permitted|method.*not|no existe/i.test(String(errMsg))) {
+                        friendly = "El instalador de la TV está desactualizado. Desenchufa la TV 30 segundos, vuelve a abrir XuperTV y busca la actualización de nuevo.";
                       }
+                      showUpdateError(friendly, "Comprueba tu red o intenta más tarde.");
                     },
                   });
                 } catch (e) {
-                  ((zt = !1),
-                    r && (r.textContent = "Error: " + (e && e.message)));
+                  showUpdateError(e && e.message);
                 }
-              else if (
-                (r &&
-                  (r.textContent =
-                    "Modo simulador: actualizacion solo disponible en webOS"),
-                  (zt = !1),
-                  s)
-              ) {
-                var d = e(
-                  "button",
-                  "du-btn du-btn-secondary focusable",
-                  "Cerrar"
+              else if (Ft && Ft.canAutoUpdate) {
+                try {
+                  var pollTimer = null,
+                    reconnectTimer = null,
+                    reconnectAttempts = 0,
+                    pollMisses = 0,
+                    sawDisconnect = !1;
+                  function waitServerRestart() {
+                    if (reconnectTimer) return;
+                    n && (n.style.width = "100%");
+                    r && (r.textContent = "Instalando actualización y reiniciando servidor...");
+                    o && (o.textContent = "Esta ventana se recargará automáticamente en unos segundos.");
+                    setTimeout(function () {
+                      if (reconnectTimer) return;
+                      reconnectTimer = setInterval(function () {
+                        reconnectAttempts++;
+                        P("ping", {}, function (pErr, pRes) {
+                          if (pErr || !pRes || !pRes.returnValue) {
+                            sawDisconnect = !0;
+                            if (reconnectAttempts > 60) {
+                              clearInterval(reconnectTimer);
+                              reconnectTimer = null;
+                              showUpdateError("El servidor tardó demasiado en reiniciar", "Abre Hydra TV for Chrome desde tu acceso directo.");
+                            }
+                            return;
+                          }
+                          var newVer = (pRes && pRes.version) || "";
+                          var targetVer = (Ft && (Ft.latestVersion || Ft.version)) || "";
+                          if (sawDisconnect || (targetVer && newVer === targetVer)) {
+                            clearInterval(reconnectTimer);
+                            reconnectTimer = null;
+                            r && (r.textContent = "¡Actualización completada! Abriendo v" + (newVer || targetVer) + "...");
+                            setTimeout(function () {
+                              try {
+                                window.location.replace(window.location.pathname + "?v=" + encodeURIComponent(newVer || targetVer || String(Date.now())));
+                              } catch (e) {
+                                window.location.reload();
+                              }
+                            }, 500);
+                          }
+                        }, 1500);
+                      }, 1e3);
+                    }, 2200);
+                  }
+                  P(
+                    "applyUpdate",
+                    {
+                      targetVersion: (Ft && (Ft.latestVersion || Ft.version)) || "",
+                      downloadUrl: (Ft && Ft.downloadUrl) || "",
+                      fallbackUrls: (Ft && Ft.fallbackUrls) || [],
+                      sha256: (Ft && Ft.sha256) || "",
+                    },
+                    function (startErr) {
+                      if (startErr) return void showUpdateError(startErr);
+                      pollTimer = setInterval(function () {
+                        P("updateStatus", {}, function (stErr, st) {
+                          if (stErr || !st) {
+                            pollMisses++;
+                            if (pollMisses >= 3) {
+                              clearInterval(pollTimer);
+                              pollTimer = null;
+                              sawDisconnect = !0;
+                              waitServerRestart();
+                            }
+                            return;
+                          }
+                          pollMisses = 0;
+                          if (void 0 !== st.percent && n) {
+                            n.style.width = Math.min(100, Math.max(4, st.percent)) + "%";
+                          }
+                          if (st.message && r) r.textContent = st.message;
+                          if (st.subtext && o) o.textContent = st.subtext;
+                          if ("installing" === st.state || "restarting" === st.state) {
+                            clearInterval(pollTimer);
+                            pollTimer = null;
+                            waitServerRestart();
+                          } else if ("error" === st.state) {
+                            clearInterval(pollTimer);
+                            pollTimer = null;
+                            showUpdateError(st.error || st.message);
+                          }
+                        }, 4e3);
+                      }, 350);
+                    },
+                    2e4
+                  );
+                } catch (e) {
+                  showUpdateError(e && e.message);
+                }
+              } else {
+                showUpdateError(
+                  "Actualización automática disponible en la app instalada para Windows.",
+                  "Descarga la última versión desde GitHub para actualizar."
                 );
-                ((d._activate = function () {
-                  ea();
-                }),
-                  s.appendChild(d),
-                  rt(d));
               }
             })();
           }));
@@ -9239,6 +9315,50 @@
           })({ id: n[r].id, label: n[r].label, index: r });
         return (t.appendChild(i), t);
       })()),
+      (ze.updates = (function () {
+        var t = e("div", "settings-panel");
+        (t.appendChild(e("div", "sp-title plain", "Actualizaciones")),
+          t.appendChild(i(e("div", "sp-hr soft"), 0, 165, 1498, 1)),
+          t.appendChild(
+            e(
+              "div",
+              "sp-global-note sp-updates-note",
+              "Mantén Hydra TV for Chrome al día con las últimas mejoras y correcciones."
+            )
+          ));
+        var o = e("div", "sp-about-update-box sp-updates-box");
+        (o.appendChild(
+          e("div", "sp-about-update-title", "Hydra TV for Chrome")
+        ),
+          o.appendChild(
+            e(
+              "div",
+              "sp-about-update-desc",
+              "Versión instalada: v" + APP_VERSION + "."
+            )
+          ));
+        var uRow = e("div", "sp-about-update-row"),
+          uBtn = e("button", "sp-about-update-btn focusable", "Buscar actualizaciones"),
+          uMsg = e("span", "sp-about-update-msg", "");
+        uBtn._activate = function () {
+          uMsg.textContent = "Comprobando actualizaciones...";
+          oa(!1, function (err, info) {
+            if (err) {
+              uMsg.textContent = "No se pudo comprobar: " + String(err);
+              return;
+            }
+            if (info && info.updateAvailable) {
+              uMsg.textContent = "Nueva versión disponible: v" + (info.latestVersion || "");
+            } else {
+              uMsg.textContent = "Tienes la versión más reciente (v" + APP_VERSION + ")";
+            }
+          });
+        };
+        uRow.appendChild(uBtn);
+        uRow.appendChild(uMsg);
+        o.appendChild(uRow);
+        return (t.appendChild(o), t);
+      })()),
       (ze.about = (function () {
         var t = e("div", "settings-panel");
         (t.appendChild(e("div", "sp-title plain", "Sobre nosotros")),
@@ -9247,18 +9367,18 @@
             e(
               "div",
               "sp-about-body",
-              "Hydra Launcher ofrece acceso rápido a películas, series, animes y canales en vivo reunidos en un solo lugar, optimizado para ejecutarse directamente en tu navegador."
+              "Hydra TV for Chrome ofrece acceso rápido a películas, series, animes y canales en vivo reunidos en un solo lugar, optimizado para ejecutarse directamente en tu navegador."
             )
           ));
         var a = e(
           "div",
           "sp-about-port",
-          "Hydra Launcher"
+          "Hydra TV for Chrome"
         );
         ((a.style.top = "380px"), t.appendChild(a));
-        var o = e("div", "sp-about-update-box");
+        var o = e("div", "sp-about-update-box sp-about-info-box");
         (o.appendChild(
-          e("div", "sp-about-update-title", "Hydra Launcher")
+          e("div", "sp-about-update-title", "Hydra TV for Chrome")
         ),
           o.appendChild(
             e(
@@ -14992,7 +15112,12 @@
       tt && (clearTimeout(tt), (tt = null)),
       (tt = setTimeout(function () {
         vt();
-      }, 3200)));
+      }, 3200)),
+      !window.PalmSystem &&
+        !window.PalmServiceBridge &&
+        setTimeout(function () {
+          "player" !== X.screen && !Ut && !Ht && !ji && !zi && oa(!0);
+        }, 5500));
     try {
       V();
     } catch (e) {

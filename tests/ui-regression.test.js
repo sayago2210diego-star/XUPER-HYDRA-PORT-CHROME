@@ -563,3 +563,30 @@ test("all local assets use the app release version for cache busting", () => {
     assert.equal(assetVersion, version);
   }
 });
+
+test("header brand renders Hydra TV for Chrome with live version and desktop auto-update hooks", () => {
+  assert.ok(
+    /tabs-word",\s*"Hydra TV for Chrome"/.test(app),
+    "header brand title must be Hydra TV for Chrome"
+  );
+  assert.ok(
+    /tabs-tag",\s*"v"\s*\+\s*APP_VERSION/.test(app),
+    "header brand must display current APP_VERSION underneath"
+  );
+  assert.ok(
+    /id:\s*"updates",\s*label:\s*"Actualizaciones"/.test(app),
+    "settings menu must include a dedicated Actualizaciones entry"
+  );
+  assert.ok(
+    /updates:\s*\n?\s*'<svg/.test(app),
+    "settings menu icon map must include an updates SVG icon"
+  );
+  const updatesPanel = functionBody(app, "(ze.updates = (function () {", "(ze.about = (function () {");
+  const aboutPanel = functionBody(app, "(ze.about = (function () {", "ze))");
+  assert.ok(/sp-about-update-btn/.test(updatesPanel), "dedicated updates panel must include update check button");
+  assert.equal(/sp-about-update-btn/.test(aboutPanel), false, "about panel must no longer contain the update check button");
+  assert.ok(/apply-desktop-update\.ps1/.test(read("tools/chrome-server.mjs")));
+  assert.ok(/desktopZipUrl/.test(read("version.json")));
+  assert.ok(fs.existsSync(path.join(root, "tools", "apply-desktop-update.ps1")));
+});
+

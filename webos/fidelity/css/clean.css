@@ -2177,7 +2177,7 @@ body,
   max-width: 1540px !important;
   width: auto !important;
   height: 86px !important;
-  padding: 0 40px !important;
+  padding: 0 28px !important;
   box-sizing: border-box !important;
   border-radius: 0 !important;
   background: transparent !important;
@@ -2247,21 +2247,21 @@ body,
 }
 
 .tabs-word {
-  font-size: 17px !important;
+  font-size: 16px !important;
   font-weight: 900 !important;
-  letter-spacing: 0.8px !important;
+  letter-spacing: 0.5px !important;
   color: #ffffff !important;
-  line-height: 1.1 !important;
+  line-height: 1.15 !important;
   white-space: nowrap !important;
 }
 
 .tabs-tag {
-  font-size: 11px !important;
+  font-size: 12px !important;
   font-weight: 700 !important;
   letter-spacing: 0.6px !important;
   color: #e0a84e !important;
   text-transform: none !important;
-  line-height: 1.1 !important;
+  line-height: 1.15 !important;
   margin-top: 3px !important;
   white-space: nowrap !important;
 }
@@ -4957,7 +4957,7 @@ button:hover *,
 }
 
 .tabs-brand {
-  margin-right: 18px !important;
+  margin-right: 16px !important;
 }
 
 .tab-item {
@@ -4970,8 +4970,8 @@ button:hover *,
   width: auto !important;
   min-width: auto !important;
   max-width: none !important;
-  padding: 0 15px !important;
-  margin: 0 6px 0 0 !important;
+  padding: 0 13px !important;
+  margin: 0 5px 0 0 !important;
   border-radius: 23px !important;
   background: rgba(255, 255, 255, 0.06) !important;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;

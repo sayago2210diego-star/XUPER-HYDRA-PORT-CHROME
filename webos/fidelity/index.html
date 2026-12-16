@@ -10,9 +10,9 @@
 <meta property="og:title" content="Hydra Launcher">
 <meta property="og:description" content="Hydra Launcher para navegador (Chrome / Edge)">
 <link rel="icon" type="image/png" href="/assets/aistudio/logo_af2c7f07.png">
-<link rel="stylesheet" href="css/style.css?v=3.2.0">
-<link rel="stylesheet" href="css/ui-refresh.css?v=3.2.0">
-<link rel="stylesheet" href="css/clean.css?v=3.2.0">
+<link rel="stylesheet" href="css/style.css?v=3.2.1">
+<link rel="stylesheet" href="css/ui-refresh.css?v=3.2.1">
+<link rel="stylesheet" href="css/clean.css?v=3.2.1">
 <!-- webOS 1.0-3.5 polyfills for legacy WebKit / Chromium -->
 <script>
 if (typeof Symbol === 'undefined') {
@@ -104,9 +104,9 @@ if (!Array.prototype.findIndex) {
        design_width 1920 / design_width_in_dp 1280  ->  1dp = 1.5px
        ============================================================ -->
   <section id="screen-welcome" class="screen is-active">
-    <div class="welcome-logo"><img src="/assets/aistudio/logo_af2c7f07.png" alt="HydraTV Port Chrome"></div>
-    <div class="welcome-name">Hydra Launcher</div>
-    <div class="welcome-version">v3.2.0</div>
+    <div class="welcome-logo"><img src="/assets/aistudio/logo_af2c7f07.png" alt="Hydra TV for Chrome"></div>
+    <div class="welcome-name">Hydra TV for Chrome</div>
+    <div class="welcome-version">v3.2.1</div>
     <div class="welcome-loading"><img id="welcome-loading-img" alt="" src="/assets/aistudio/logo_af2c7f07.png"></div>
     <div class="welcome-free" style="display:none"></div>
   </section>
@@ -126,7 +126,7 @@ if (!Array.prototype.findIndex) {
     </div>
     <div class="home-sidebar-bg"></div>
     <div id="home-tabs" class="home-tabs"></div>
-    <div class="home-port-credit">Hydra Launcher</div>
+    <div class="home-port-credit">Hydra TV for Chrome</div>
     <div id="home-notify" class="home-notify"></div>
   </section>
 
@@ -387,7 +387,7 @@ if (!Array.prototype.findIndex) {
             <div class="du-progress-bar-fill" id="du-progress-bar" style="width: 0%;"></div>
           </div>
           <div class="du-status-text" id="du-status-text">Descargando...</div>
-          <div class="du-status-subtext" id="du-status-subtext">Por favor no apagues la TV ni salgas de la aplicación.</div>
+          <div class="du-status-subtext" id="du-status-subtext">Por favor no cierres la aplicación mientras se prepara la actualización.</div>
         </div>
       </div>
       <div class="du-footer" id="du-footer-actions">
@@ -458,7 +458,7 @@ if (!Array.prototype.findIndex) {
 <!-- Local, authorized VOD endpoint configuration.  Keep this file before app.js. -->
 <script src="config/api.js"></script>
 <!-- HLS.js fallback for desktop browsers (Chrome/Edge/Firefox) without native HLS -->
-<script src="js/hls.min.js?v=3.2.0"></script>
-<script src="js/app.js?v=3.2.0"></script>
+<script src="js/hls.min.js?v=3.2.1"></script>
+<script src="js/app.js?v=3.2.1"></script>
 </body>
 </html>

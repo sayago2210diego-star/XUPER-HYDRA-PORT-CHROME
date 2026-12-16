@@ -1,8 +1,10 @@
 // Standalone local HTTP server & webOS service bridge for running XuperTV in Google Chrome.
 // Reuses the existing service modules (magis, proxy, dnsx, tvplus, netdiag, upstream, ffmpeg-relay)
 // without modifying the webOS packaging or requiring `webos-service`.
+import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import https from "node:https";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -25,10 +27,11 @@ const localTmpDir = path.join(os.tmpdir(), "xuper-local");
 fs.mkdirSync(localTmpDir, { recursive: true });
 
 const args = process.argv.slice(2);
-const shouldOpenBrowser = args.includes("--open");
+const shouldOpenBrowser = args.includes("--open") && !args.includes("--no-open");
 const explicitPort = args.find((a) => /^\d+$/.test(a));
 const PORT = Number(explicitPort || process.env.PORT || 8920);
 const HOST = process.env.HOST || "127.0.0.1";
+let actualServerPort = PORT;
 
 function findWinGetFfmpeg(baseDir, depth = 0) {
   if (!baseDir || depth > 3) return "";
@@ -404,11 +407,10 @@ function serveStatic(req, res, pathname, urlObj) {
 function serveFile(req, res, filePath, stat, urlObj) {
   const ext = path.extname(filePath).toLowerCase();
   const isHtml = ext === ".html";
-  const hasVersionParam = Boolean(urlObj && urlObj.searchParams && urlObj.searchParams.has("v"));
   const isStaticMedia = /\.(?:png|jpe?g|webp|gif|svg|ico|woff2?|otf|ttf)$/i.test(ext);
   const cacheControl = isHtml
     ? "no-store"
-    : hasVersionParam || isStaticMedia
+    : isStaticMedia
       ? "public, max-age=86400"
       : "no-cache";
   const etag = `"${stat.size}-${Math.trunc(stat.mtimeMs)}"`;
@@ -461,6 +463,404 @@ function serveFile(req, res, filePath, stat, urlObj) {
   return true;
 }
 
+const GITHUB_REPO = "sayago2210diego-star/XUPER-HYDRA-PORT-CHROME";
+const DESKTOP_MANIFEST_URLS = [
+  ...(process.env.XUPER_DESKTOP_UPDATE_URL ? [process.env.XUPER_DESKTOP_UPDATE_URL] : []),
+  `https://raw.githubusercontent.com/${GITHUB_REPO}/main/version.json`,
+  `https://cdn.jsdelivr.net/gh/${GITHUB_REPO}@main/version.json`,
+  `https://github.com/${GITHUB_REPO}/releases/latest/download/version.json`,
+];
+
+const desktopUpdateState = {
+  active: false,
+  state: "idle",
+  percent: 0,
+  message: "",
+  subtext: "",
+  error: "",
+  targetVersion: "",
+};
+
+function parseSemVer(ver) {
+  return String(ver || "")
+    .replace(/^[^\d]*/, "")
+    .split(".")
+    .map((part) => {
+      const n = parseInt(part, 10);
+      return Number.isNaN(n) ? 0 : n;
+    });
+}
+
+function compareSemVer(a, b) {
+  const pa = parseSemVer(a);
+  const pb = parseSemVer(b);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i += 1) {
+    const va = pa[i] || 0;
+    const vb = pb[i] || 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+}
+
+function getLocalAppVersion() {
+  for (const rel of ["version.json", "package.json"]) {
+    try {
+      const raw = fs.readFileSync(path.join(rootDir, rel), "utf8");
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.version) return String(parsed.version);
+    } catch {}
+  }
+  return "0.0.0";
+}
+
+function httpGetBuffer(urlStr, timeoutMs = 10000, redirects = 6) {
+  return new Promise((resolve, reject) => {
+    if (redirects < 0) return reject(new Error("Demasiadas redirecciones HTTP"));
+    let parsed;
+    try {
+      parsed = new URL(urlStr);
+    } catch (err) {
+      return reject(err);
+    }
+    const client = parsed.protocol === "http:" ? http : https;
+    const req = client.get(
+      {
+        protocol: parsed.protocol,
+        hostname: parsed.hostname,
+        port: parsed.port || (parsed.protocol === "http:" ? 80 : 443),
+        path: `${parsed.pathname}${parsed.search}`,
+        headers: {
+          "User-Agent": "HydraTV-for-Chrome-Updater/1.0",
+          Accept: "application/json, text/plain, */*",
+        },
+        timeout: timeoutMs,
+      },
+      (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
+          const nextUrl = new URL(res.headers.location, urlStr).toString();
+          return httpGetBuffer(nextUrl, timeoutMs, redirects - 1).then(resolve, reject);
+        }
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          res.resume();
+          return reject(new Error(`HTTP ${res.statusCode}`));
+        }
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => resolve(Buffer.concat(chunks)));
+        res.on("error", reject);
+      }
+    );
+    req.on("error", reject);
+    req.on("timeout", () => {
+      try {
+        req.destroy(new Error("Tiempo de espera agotado"));
+      } catch {}
+    });
+  });
+}
+
+async function fetchDesktopManifest() {
+  let lastError = null;
+  for (const baseUrl of DESKTOP_MANIFEST_URLS) {
+    const sep = baseUrl.includes("?") ? "&" : "?";
+    const target = `${baseUrl}${sep}t=${Date.now()}`;
+    try {
+      const buf = await httpGetBuffer(target, 7000);
+      const parsed = JSON.parse(buf.toString("utf8"));
+      if (parsed && parsed.version) return parsed;
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError || new Error("No se pudo consultar el servidor de actualizaciones");
+}
+
+function buildDesktopDownloadUrls(manifest, latestVersion) {
+  const candidates = [
+    manifest && manifest.desktopZipUrl,
+    latestVersion
+      ? `https://github.com/${GITHUB_REPO}/releases/download/v${latestVersion}/HydraTV-Chrome-Setup.zip`
+      : "",
+    manifest && manifest.desktopFallbackZipUrl,
+    latestVersion
+      ? `https://github.com/${GITHUB_REPO}/archive/refs/tags/v${latestVersion}.zip`
+      : "",
+    `https://github.com/${GITHUB_REPO}/archive/refs/heads/main.zip`,
+  ];
+  const seen = new Set();
+  const out = [];
+  for (const item of candidates) {
+    const clean = typeof item === "string" ? item.trim() : "";
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
+function downloadSingleZip(urlStr, destPath, onProgress, redirects = 8) {
+  return new Promise((resolve, reject) => {
+    if (redirects < 0) return reject(new Error("Demasiadas redirecciones descargando el ZIP"));
+    let parsed;
+    try {
+      parsed = new URL(urlStr);
+    } catch (err) {
+      return reject(err);
+    }
+    const client = parsed.protocol === "http:" ? http : https;
+    const req = client.get(
+      {
+        protocol: parsed.protocol,
+        hostname: parsed.hostname,
+        port: parsed.port || (parsed.protocol === "http:" ? 80 : 443),
+        path: `${parsed.pathname}${parsed.search}`,
+        headers: {
+          "User-Agent": "HydraTV-for-Chrome-Updater/1.0",
+          Accept: "*/*",
+        },
+        timeout: 60000,
+      },
+      (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
+          const nextUrl = new URL(res.headers.location, urlStr).toString();
+          return downloadSingleZip(nextUrl, destPath, onProgress, redirects - 1).then(resolve, reject);
+        }
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          res.resume();
+          return reject(new Error(`HTTP ${res.statusCode} al descargar paquete`));
+        }
+        const total = parseInt(res.headers["content-length"] || "0", 10) || 0;
+        let received = 0;
+        let lastPct = -1;
+        const hash = crypto.createHash("sha256");
+        try {
+          if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
+        } catch {}
+        const out = fs.createWriteStream(destPath);
+        let settled = false;
+        const done = (err, val) => {
+          if (settled) return;
+          settled = true;
+          if (err) {
+            try {
+              out.destroy();
+            } catch {}
+            try {
+              if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
+            } catch {}
+            reject(err);
+          } else {
+            resolve(val);
+          }
+        };
+        res.on("data", (chunk) => {
+          received += chunk.length;
+          hash.update(chunk);
+          if (total > 0) {
+            const pct = Math.min(99, Math.floor((received / total) * 100));
+            if (pct !== lastPct) {
+              lastPct = pct;
+              onProgress(pct, received, total);
+            }
+          } else {
+            onProgress(-1, received, 0);
+          }
+        });
+        res.on("error", (err) => done(err));
+        out.on("error", (err) => done(err));
+        out.on("finish", () => {
+          out.close(() => {
+            if (received < 4096) {
+              return done(new Error("El paquete descargado está incompleto"));
+            }
+            try {
+              const fd = fs.openSync(destPath, "r");
+              const magic = Buffer.alloc(4);
+              fs.readSync(fd, magic, 0, 4, 0);
+              fs.closeSync(fd);
+              if (magic[0] !== 0x50 || magic[1] !== 0x4b) {
+                return done(new Error("El archivo descargado no es un ZIP válido"));
+              }
+            } catch (err) {
+              return done(err);
+            }
+            done(null, { path: destPath, size: received, sha256: hash.digest("hex") });
+          });
+        });
+        res.pipe(out);
+      }
+    );
+    req.on("error", reject);
+    req.on("timeout", () => {
+      try {
+        req.destroy(new Error("Tiempo de espera agotado descargando el ZIP"));
+      } catch {}
+    });
+  });
+}
+
+async function handleDesktopCheckUpdate(payload) {
+  const currentVersion = String((payload && payload.currentVersion) || getLocalAppVersion() || "0.0.0");
+  const manifest = await fetchDesktopManifest();
+  const latestVersion = String(manifest.version || "0.0.0");
+  const updateAvailable = compareSemVer(latestVersion, currentVersion) > 0;
+  const urls = buildDesktopDownloadUrls(manifest, latestVersion);
+  return {
+    returnValue: true,
+    platform: "desktop",
+    canAutoUpdate: process.platform === "win32",
+    updateAvailable,
+    currentVersion,
+    latestVersion,
+    downloadUrl: urls[0] || "",
+    fallbackUrls: urls.slice(1),
+    sha256: String(manifest.desktopSha256 || ""),
+    changelog: String(manifest.changelog || ""),
+    releaseDate: String(manifest.releaseDate || ""),
+  };
+}
+
+function handleDesktopApplyUpdate(payload) {
+  if (process.platform !== "win32") {
+    return {
+      returnValue: false,
+      errorText: "La actualización automática en un clic está disponible en Windows.",
+    };
+  }
+  if (desktopUpdateState.active) {
+    return { returnValue: true, started: true, ...desktopUpdateState };
+  }
+
+  const targetVersion = String((payload && payload.targetVersion) || "");
+  const candidateUrls = [];
+  if (payload && typeof payload.downloadUrl === "string" && payload.downloadUrl.trim()) {
+    candidateUrls.push(payload.downloadUrl.trim());
+  }
+  if (payload && Array.isArray(payload.fallbackUrls)) {
+    for (const u of payload.fallbackUrls) {
+      if (typeof u === "string" && u.trim() && !candidateUrls.includes(u.trim())) {
+        candidateUrls.push(u.trim());
+      }
+    }
+  }
+  if (!candidateUrls.length) {
+    for (const u of buildDesktopDownloadUrls({}, targetVersion)) {
+      candidateUrls.push(u);
+    }
+  }
+  const expectedSha256 = String((payload && payload.sha256) || "").trim().toLowerCase();
+
+  desktopUpdateState.active = true;
+  desktopUpdateState.state = "downloading";
+  desktopUpdateState.percent = 3;
+  desktopUpdateState.message = "Conectando con GitHub...";
+  desktopUpdateState.subtext = "No cierres el navegador; la pestaña se recargará sola al finalizar.";
+  desktopUpdateState.error = "";
+  desktopUpdateState.targetVersion = targetVersion;
+
+  (async () => {
+    const workDir = path.join(os.tmpdir(), `HydraTV-Update-${Date.now()}`);
+    const zipPath = path.join(workDir, "update.zip");
+    try {
+      fs.mkdirSync(workDir, { recursive: true });
+      let downloaded = null;
+      let lastErr = null;
+      for (const url of candidateUrls) {
+        try {
+          downloaded = await downloadSingleZip(url, zipPath, (pct, bytes) => {
+            if (pct >= 0) {
+              desktopUpdateState.percent = pct;
+              desktopUpdateState.message = `Descargando actualización: ${pct}%`;
+            } else {
+              desktopUpdateState.percent = Math.min(90, desktopUpdateState.percent + 2);
+              desktopUpdateState.message = `Descargando actualización (${(bytes / 1048576).toFixed(1)} MB)...`;
+            }
+          });
+          if (downloaded) break;
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      if (!downloaded) {
+        throw lastErr || new Error("No se pudo descargar el paquete de actualización desde GitHub.");
+      }
+
+      if (expectedSha256 && downloaded.sha256.toLowerCase() !== expectedSha256) {
+        throw new Error("La verificación SHA-256 del paquete descargado no coincide.");
+      }
+
+      const updaterSrc = path.join(rootDir, "tools", "apply-desktop-update.ps1");
+      if (!fs.existsSync(updaterSrc)) {
+        throw new Error("Falta el script apply-desktop-update.ps1 en la instalación actual.");
+      }
+      const updaterTmp = path.join(workDir, "apply-desktop-update.ps1");
+      fs.copyFileSync(updaterSrc, updaterTmp);
+
+      desktopUpdateState.state = "installing";
+      desktopUpdateState.percent = 100;
+      desktopUpdateState.message = "Instalando actualización y reiniciando servidor...";
+      desktopUpdateState.subtext = "Esta ventana se recargará automáticamente en unos segundos.";
+
+      const psArgs = [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-WindowStyle",
+        "Hidden",
+        "-File",
+        updaterTmp,
+        "-ZipPath",
+        zipPath,
+        "-InstallDir",
+        rootDir,
+        "-WorkDir",
+        workDir,
+        "-ServerPid",
+        String(process.pid),
+        "-ServerPort",
+        String(actualServerPort || PORT),
+      ];
+      const child = spawn("powershell.exe", psArgs, {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      child.unref();
+
+      setTimeout(() => {
+        try {
+          server.close(() => process.exit(0));
+        } catch {}
+        setTimeout(() => process.exit(0), 600);
+      }, 1400);
+    } catch (err) {
+      try {
+        fs.rmSync(workDir, { recursive: true, force: true });
+      } catch {}
+      desktopUpdateState.active = false;
+      desktopUpdateState.state = "error";
+      desktopUpdateState.percent = 0;
+      desktopUpdateState.message = "No se pudo completar la actualización";
+      desktopUpdateState.error = (err && err.message) || String(err);
+    }
+  })();
+
+  return { returnValue: true, started: true, ...desktopUpdateState };
+}
+
+function readRequestBody(req, cb) {
+  const chunks = [];
+  req.on("data", (c) => chunks.push(c));
+  req.on("end", () => {
+    cb(chunks.length ? Buffer.concat(chunks).toString("utf8") : "");
+  });
+}
+
 const server = http.createServer((req, res) => {
   if (req.method === "OPTIONS") {
     res.writeHead(204, {
@@ -482,11 +882,35 @@ const server = http.createServer((req, res) => {
   const pathname = urlObj.pathname || "/";
   const methodName = pathname.replace(/^\/+/, "").replace(/\/+$/, "");
 
+  if (methodName === "updateStatus") {
+    return sendJson(res, 200, { returnValue: true, ...desktopUpdateState });
+  }
+
+  if (methodName === "checkUpdate") {
+    readRequestBody(req, (bodyText) => {
+      const payload = parsePayload(req, urlObj, bodyText);
+      handleDesktopCheckUpdate(payload)
+        .then((resp) => sendJson(res, 200, resp))
+        .catch((err) =>
+          sendJson(res, 200, {
+            returnValue: false,
+            errorText: (err && err.message) || String(err),
+          })
+        );
+    });
+    return;
+  }
+
+  if (methodName === "applyUpdate") {
+    readRequestBody(req, (bodyText) => {
+      const payload = parsePayload(req, urlObj, bodyText);
+      sendJson(res, 200, handleDesktopApplyUpdate(payload));
+    });
+    return;
+  }
+
   if (methodName && Object.prototype.hasOwnProperty.call(lunaHandlers, methodName)) {
-    const chunks = [];
-    req.on("data", (c) => chunks.push(c));
-    req.on("end", () => {
-      const bodyText = chunks.length ? Buffer.concat(chunks).toString("utf8") : "";
+    readRequestBody(req, (bodyText) => {
       const payload = parsePayload(req, urlObj, bodyText);
       const handler = lunaHandlers[methodName];
       let finished = false;
@@ -668,7 +1092,7 @@ server.on("error", (err) => {
           const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
           if (parsed && parsed.returnValue) {
             settled = true;
-            console.log(`[chrome-server] Hydra Launcher ya esta ejecutandose en ${existingUrl}`);
+            console.log(`[chrome-server] Hydra TV for Chrome ya esta ejecutandose en ${existingUrl}`);
             if (shouldOpenBrowser) openInChrome(existingUrl);
             setTimeout(() => process.exit(0), 400);
             return;
@@ -690,11 +1114,12 @@ server.on("error", (err) => {
 
 server.listen(PORT, HOST, () => {
   const actualPort = server.address().port;
+  actualServerPort = actualPort;
   const appUrl = `http://${HOST}:${actualPort}`;
   require(path.join(svcDir, "index.js"));
   console.log("");
   console.log("==============================================================");
-  console.log(` Hydra Launcher Local Server listo en: ${appUrl}`);
+  console.log(` Hydra TV for Chrome Local Server listo en: ${appUrl}`);
   console.log(` Metodos del servicio cargados: ${Object.keys(lunaHandlers).length}`);
   console.log(
     ` FFmpeg escritorio (Modo Fluido): ${

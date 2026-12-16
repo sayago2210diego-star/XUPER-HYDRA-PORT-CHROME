@@ -4675,18 +4675,30 @@ div, section, span { outline: none; }
   box-shadow: 0 0 15px rgba(255, 255, 255, 0.3);
 }
 
-/* Settings > Sobre nosotros > Boton Actualizar */
+/* Settings > Actualizaciones / Sobre nosotros */
 .sp-about-update-box {
   position: absolute;
   left: 52px;
   top: 470px;
   width: 1080px;
-  height: 220px;
+  min-height: 200px;
   background: rgba(255, 255, 255, 0.04);
   border-radius: 12px;
   border: 1.5px solid rgba(255, 255, 255, 0.1);
   padding: 24px 32px;
   box-sizing: border-box;
+}
+.sp-global-note.sp-updates-note {
+  top: 192px;
+}
+.sp-about-update-box.sp-updates-box {
+  top: 256px;
+}
+.sp-about-update-box.sp-about-info-box {
+  min-height: 120px;
+}
+.sp-about-update-box.sp-about-info-box .sp-about-update-desc {
+  margin-bottom: 0;
 }
 .sp-about-update-title {
   font-size: 26px;
@@ -4711,7 +4723,7 @@ div, section, span { outline: none; }
   height: 54px;
   line-height: 50px;
   padding: 0 32px;
-  background: #2f3440;
+  background: #e50914;
   color: #ffffff;
   font-size: 22px;
   font-weight: 600;
@@ -4722,11 +4734,12 @@ div, section, span { outline: none; }
   transition: all 0.2s;
   box-sizing: border-box;
 }
-.sp-about-update-btn.is-focused {
-  background: #e0a84e;
+.sp-about-update-btn.is-focused,
+.sp-about-update-btn:hover {
+  background: #ff1f2d;
   border-color: #ffffff;
   transform: scale(1.04);
-  box-shadow: 0 0 15px rgba(224, 168, 78, 0.6);
+  box-shadow: 0 0 18px rgba(229, 9, 20, 0.65);
 }
 .sp-about-update-msg {
   display: inline-block;

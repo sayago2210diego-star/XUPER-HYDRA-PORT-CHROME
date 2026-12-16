@@ -49,7 +49,7 @@ try {
     }
 
     New-Item -ItemType Directory -Path (Join-Path $appPayload 'tools') -Force | Out-Null
-    foreach ($toolFile in @('chrome-server.mjs', 'ensure-desktop-runtime.ps1', 'install-desktop-app.ps1')) {
+    foreach ($toolFile in @('chrome-server.mjs', 'ensure-desktop-runtime.ps1', 'install-desktop-app.ps1', 'apply-desktop-update.ps1')) {
         $srcTool = Join-Path $root ("tools\" + $toolFile)
         if (Test-Path -LiteralPath $srcTool) {
             Copy-Item -LiteralPath $srcTool -Destination (Join-Path $appPayload ("tools\" + $toolFile)) -Force

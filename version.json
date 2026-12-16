@@ -6,7 +6,7 @@
   "sha256": "2773AEC44FCBCE35756A03852BEFAA000D28A84DF2E814C977D7CA85046778A6",
   "desktopZipUrl": "https://github.com/sayago2210diego-star/XUPER-HYDRA-PORT-CHROME/releases/download/v3.2.1/HydraTV-Chrome-Setup.zip",
   "desktopFallbackZipUrl": "https://github.com/sayago2210diego-star/XUPER-HYDRA-PORT-CHROME/archive/refs/tags/v3.2.1.zip",
-  "desktopSha256": "",
+  "desktopSha256": "82C4CD63563E20D73AEA97CEF0C2F1BC5F843CCA8775746177A83BCCEA62F927",
   "changelog": "v3.2.0: Transición continua sin cortes entre vista miniatura y pantalla completa en TV en vivo, cambio rápido y fiable entre canales con respaldo automático de servidores (403/409/cortes de red), recuperación automática ante congelamientos y prevención de pantallas negras al reingresar a canales, instalador automático para Windows con acceso directo, icono y detección de instancia activa, y optimizaciones de CPU, GPU, memoria y servidor local.",
   "releaseDate": "2026-12-16",
   "releasedAt": "2026-12-16T14:43:00Z"

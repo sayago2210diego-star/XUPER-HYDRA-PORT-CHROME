@@ -248,6 +248,12 @@ function rewriteLocalUrl(urlStr) {
 // that `hls.js` plays natively in Chrome.
 function adaptResponseForBrowser(methodName, data) {
   if (!data || typeof data !== "object") return data;
+  if (methodName === "ping") {
+    const localVer = getLocalAppVersion();
+    if (localVer && localVer !== "0.0.0") {
+      data.version = localVer;
+    }
+  }
   if (
     methodName === "resolve" &&
     !data.isRelay &&
@@ -830,29 +836,49 @@ function handleDesktopApplyUpdate(payload) {
       desktopUpdateState.message = "Instalando actualización y reiniciando servidor...";
       desktopUpdateState.subtext = "Esta ventana se recargará automáticamente en unos segundos.";
 
-      const psArgs = [
+      // En Windows, spawn("powershell.exe", ..., { detached: true, windowsHide: true })
+      // falla silenciosamente al cerrarse el proceso padre Node/CMD. Lanzar un .cmd
+      // mediante `cmd.exe /c start "" /min` garantiza un proceso independiente real.
+      const qCmd = (val) => `"${String(val || "").replace(/"/g, '""')}"`;
+      const psCmdLine = [
+        "powershell.exe",
         "-NoProfile",
         "-ExecutionPolicy",
         "Bypass",
         "-WindowStyle",
         "Hidden",
         "-File",
-        updaterTmp,
+        qCmd(updaterTmp),
         "-ZipPath",
-        zipPath,
+        qCmd(zipPath),
         "-InstallDir",
-        rootDir,
+        qCmd(rootDir),
         "-WorkDir",
-        workDir,
+        qCmd(workDir),
         "-ServerPid",
         String(process.pid),
         "-ServerPort",
         String(actualServerPort || PORT),
-      ];
-      const child = spawn("powershell.exe", psArgs, {
-        detached: true,
+      ].join(" ");
+      const runCmdPath = path.join(workDir, "run-update.cmd");
+      fs.writeFileSync(
+        runCmdPath,
+        `@echo off\r\nstart "" /min ${psCmdLine}\r\nexit /b 0\r\n`,
+        "utf8"
+      );
+
+      const child = spawn("cmd.exe", ["/c", "start", "", "/min", runCmdPath], {
         stdio: "ignore",
         windowsHide: true,
+      });
+      child.on("error", (spawnErr) => {
+        try {
+          fs.writeFileSync(
+            path.join(localTmpDir, "last-update-spawn.log"),
+            `[${new Date().toISOString()}] Error lanzando actualizador: ${spawnErr && spawnErr.message ? spawnErr.message : spawnErr}\n`,
+            "utf8"
+          );
+        } catch {}
       });
       child.unref();
 

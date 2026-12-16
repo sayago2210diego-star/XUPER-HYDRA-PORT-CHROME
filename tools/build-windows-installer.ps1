@@ -86,14 +86,36 @@ exit /b 0
 '@
     [System.IO.File]::WriteAllText((Join-Path $zipStage 'INSTALAR-HYDRA-TV.bat'), $rootBat, (New-Object System.Text.UTF8Encoding($false)))
 
-    try {
-        (Get-Item -LiteralPath $appPayload).Attributes = [System.IO.FileAttributes]::Hidden
-    } catch {}
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
 
     $zipOut = Join-Path $outDir 'HydraTV-Chrome-Setup.zip'
     if (Test-Path -LiteralPath $zipOut) { Remove-Item -LiteralPath $zipOut -Force }
-    Compress-Archive -Path (Join-Path $zipStage '*') -DestinationPath $zipOut -CompressionLevel Optimal
-    Write-Host "  [OK] ZIP limpio generado: $zipOut" -ForegroundColor Green
+    [System.IO.Compression.ZipFile]::CreateFromDirectory(
+        $zipStage,
+        $zipOut,
+        [System.IO.Compression.CompressionLevel]::Optimal,
+        $false
+    )
+
+    $zipArchive = [System.IO.Compression.ZipFile]::OpenRead($zipOut)
+    try {
+        $entryCount = $zipArchive.Entries.Count
+        $hasInstaller = $false
+        foreach ($entry in $zipArchive.Entries) {
+            if (($entry.FullName -replace '\\', '/') -eq '_app/tools/install-desktop-app.ps1') {
+                $hasInstaller = $true
+                break
+            }
+        }
+    } finally {
+        $zipArchive.Dispose()
+    }
+    if (-not $hasInstaller -or $entryCount -lt 10) {
+        throw "El ZIP generado esta incompleto ($entryCount archivos). Verifica que existan webos\\fidelity y tools."
+    }
+
+    $zipSizeMb = [Math]::Round(((Get-Item -LiteralPath $zipOut).Length / 1MB), 2)
+    Write-Host "  [OK] ZIP limpio generado: $zipOut ($zipSizeMb MB, $entryCount archivos)" -ForegroundColor Green
 
     # Si estamos en Windows y existe iexpress.exe, compilar un unico .EXE autoextraible
     $iexpress = Join-Path $env:SystemRoot 'System32\iexpress.exe'
@@ -101,7 +123,12 @@ exit /b 0
         $sfxStage = Join-Path $stage 'sfx'
         New-Item -ItemType Directory -Path $sfxStage -Force | Out-Null
         $payloadZip = Join-Path $sfxStage 'hydra-app.zip'
-        Compress-Archive -Path (Join-Path $appPayload '*') -DestinationPath $payloadZip -CompressionLevel Optimal
+        [System.IO.Compression.ZipFile]::CreateFromDirectory(
+            $appPayload,
+            $payloadZip,
+            [System.IO.Compression.CompressionLevel]::Optimal,
+            $false
+        )
 
         $sfxCmd = @'
 @echo off
@@ -150,6 +177,10 @@ SourceFiles0=$sfxStage
 "@
         [System.IO.File]::WriteAllText($sedPath, $sedContent, [System.Text.Encoding]::ASCII)
         & $iexpress /N /Q $sedPath
+        foreach ($junkPattern in @('~*.DDF', '~*.CAB', '~*.RPT')) {
+            Get-ChildItem -LiteralPath $outDir -Filter $junkPattern -ErrorAction SilentlyContinue |
+                Remove-Item -Force -ErrorAction SilentlyContinue
+        }
         if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $exeOut)) {
             Write-Host "  [OK] Instalador EXE generado: $exeOut" -ForegroundColor Green
         } else {

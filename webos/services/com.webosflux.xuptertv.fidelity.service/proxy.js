@@ -263,7 +263,7 @@ function mediaRequest(e, t, r, n) {
   /* Mantener el pool moderado de la ruta directa de 2.2.45: evita crear un
      socket por cada segmento HLS sin almacenar segmentos ni alterar sus
      timestamps. Los reintentos de red siguen bajo control de forward(). */
-  ag || (ag = l ? httpsAgent : httpAgent);
+  ag || (ag = e._socketRetry ? !1 : l ? httpsAgent : httpAgent);
   return {
     secure: l,
     options: {
@@ -695,6 +695,7 @@ function forward(e, t, r, n) {
                 (r._retriedProtocol = !1),
                 (r._maskSni = !1),
                 (r._dnsRetry = !1),
+                (r._socketRetry = !1),
                 p(),
                 forward(e, t, r, n)
               );
@@ -801,6 +802,18 @@ function forward(e, t, r, n) {
             if (
               !t.headersSent &&
               r &&
+              !r._socketRetry &&
+              o &&
+              ("ECONNRESET" === o.code || "EPIPE" === o.code)
+            )
+              return (
+                (r._socketRetry = !0),
+                p(),
+                forward(e, t, r, n)
+              );
+            if (
+              !t.headersSent &&
+              r &&
               !r._maskSni &&
               isCacheFlyHost(urlmod.parse(r.url || "").hostname, r.resolvedIp)
             )
@@ -895,6 +908,7 @@ function forward(e, t, r, n) {
                   (r._retriedProtocol = !1),
                   (r._maskSni = !1),
                   (r._dnsRetry = !1),
+                  (r._socketRetry = !1),
                   p(),
                   forward(e, t, r, n)
                 );

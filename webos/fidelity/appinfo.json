@@ -1,6 +1,6 @@
 {
   "id": "com.webosflux.xuptertv.fidelity",
-  "version": "3.1.96",
+  "version": "3.2.0",
   "vendor": "webosflux",
   "type": "web",
   "main": "index.html",

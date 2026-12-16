@@ -597,8 +597,8 @@
   width: 760px !important;
   height: 1080px !important;
   background: rgba(12, 13, 16, 0.95) !important;
-  -webkit-backdrop-filter: blur(28px) !important;
-  backdrop-filter: blur(28px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  backdrop-filter: blur(10px) !important;
   border-right: 1px solid rgba(255, 255, 255, 0.12) !important;
   box-shadow: 25px 0 70px rgba(0, 0, 0, 0.9) !important;
   z-index: 100 !important;
@@ -1384,8 +1384,8 @@
   width: 616px !important;
   height: 748px !important;
   background: rgba(24, 24, 24, 0.78) !important;
-  backdrop-filter: blur(28px) !important;
-  -webkit-backdrop-filter: blur(28px) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-radius: 20px !important;
   padding: 12px !important;
@@ -1575,8 +1575,8 @@
   height: 1080px !important;
   z-index: 500 !important;
   background: rgba(10, 11, 14, 0.98) !important;
-  -webkit-backdrop-filter: blur(28px) !important;
-  backdrop-filter: blur(28px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  backdrop-filter: blur(10px) !important;
   padding: 0 !important;
   box-sizing: border-box !important;
 }
@@ -4308,8 +4308,8 @@ body,
   padding: 32px 84px 48px 84px !important;
   background: -webkit-linear-gradient(bottom, rgba(8, 9, 12, 0.99) 0%, rgba(10, 11, 15, 0.96) 65%, rgba(14, 16, 22, 0.7) 88%, transparent 100%) !important;
   background: linear-gradient(to top, rgba(8, 9, 12, 0.99) 0%, rgba(10, 11, 15, 0.96) 65%, rgba(14, 16, 22, 0.7) 88%, transparent 100%) !important;
-  -webkit-backdrop-filter: blur(28px) !important;
-  backdrop-filter: blur(28px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  backdrop-filter: blur(10px) !important;
   border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
   z-index: 100 !important;
   box-sizing: border-box !important;
@@ -5206,8 +5206,8 @@ button:hover *,
   width: 1920px !important;
   height: 1080px !important;
   background: rgba(8, 10, 14, 0.96) !important;
-  -webkit-backdrop-filter: blur(28px) !important;
-  backdrop-filter: blur(28px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  backdrop-filter: blur(10px) !important;
   z-index: 1000 !important;
   display: none;
   box-sizing: border-box !important;
@@ -5361,8 +5361,8 @@ button:hover *,
   width: 1920px !important;
   height: 1080px !important;
   background: rgba(8, 10, 14, 0.94) !important;
-  -webkit-backdrop-filter: blur(28px) !important;
-  backdrop-filter: blur(28px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  backdrop-filter: blur(10px) !important;
   z-index: 1000 !important;
   display: none;
   box-sizing: border-box !important;
@@ -5755,8 +5755,8 @@ button:hover *,
   width: 1920px !important;
   height: 1080px !important;
   background: rgba(8, 10, 14, 0.97) !important;
-  -webkit-backdrop-filter: blur(32px) !important;
-  backdrop-filter: blur(32px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  backdrop-filter: blur(10px) !important;
   z-index: 1500 !important;
   display: none;
   box-sizing: border-box !important;

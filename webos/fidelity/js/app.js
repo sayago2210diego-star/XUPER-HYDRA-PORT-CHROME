@@ -1,6 +1,6 @@
 !(function () {
   "use strict";
-  var APP_VERSION = "3.1.96";
+  var APP_VERSION = "3.2.0";
   window.APP_VERSION = APP_VERSION;
   /* Iconos vectoriales inline: las fuentes de las TV webOS no incluyen
      glifos ★ ☆ ▶ ⚙ ➕ ni emoji, por eso se dibujan en SVG. */
@@ -2133,6 +2133,7 @@
                                 if (returningLiveToHome) {
                                   restoreLivePreviewFromPlayer(F[X.channel]);
                                 } else {
+                                  "live" === X.playerMode && (liveForceFreshNext = !0);
                                   zr();
                                 }
                                 var s = t("screen-player");
@@ -3535,6 +3536,7 @@
         var aWin = window.innerHeight || 1080;
         var loadImg = function (img) {
           if (img && !img.hasAttribute("src")) {
+            if (!img.decoding) img.decoding = "async";
             img.style.display = "";
             img.src = img.getAttribute("data-poster-src");
           }
@@ -3545,18 +3547,20 @@
           }
         };
 
-        // 1. Optimización para rieles (.catalog-rail): culling por fila completa bidireccional
+        // 1. Optimización para rieles (.catalog-rail): culling por fila completa bidireccional (lecturas antes de escrituras)
         var rails = root.querySelectorAll(".catalog-rail");
         if (rails && rails.length) {
           var pageScroll = root.scrollTop || 0;
           var bentos = root.querySelectorAll(".bento img[data-poster-src]");
+          var toLoad = [];
+          var toEvict = [];
           if (pageScroll < 900) {
             for (var bIdx = 0; bIdx < bentos.length; bIdx++) {
-              loadImg(bentos[bIdx]);
+              toLoad.push(bentos[bIdx]);
             }
           } else {
             for (var bIdx2 = 0; bIdx2 < bentos.length; bIdx2++) {
-              evictImg(bentos[bIdx2]);
+              toEvict.push(bentos[bIdx2]);
             }
           }
 
@@ -3567,7 +3571,7 @@
             if (rRect.bottom < -500 || rRect.top > aWin + 800) {
               var farImgs = rail.querySelectorAll("img[src]");
               for (var fIdx = 0; fIdx < farImgs.length; fIdx++) {
-                evictImg(farImgs[fIdx]);
+                toEvict.push(farImgs[fIdx]);
               }
               continue;
             }
@@ -3583,17 +3587,21 @@
               var pLeft = (card && card.offsetLeft) || 0;
               // Comprobación horizontal con prefetch de dos pantallas
               if (shouldPrefetchRailImage(pLeft, rScroll, tWin)) {
-                loadImg(pImg);
+                toLoad.push(pImg);
               } else if (shouldEvictRailImage(pLeft, rScroll, tWin)) {
-                evictImg(pImg);
+                toEvict.push(pImg);
               }
             }
           }
+          for (var lIdx = 0; lIdx < toLoad.length; lIdx++) loadImg(toLoad[lIdx]);
+          for (var eIdx = 0; eIdx < toEvict.length; eIdx++) evictImg(toEvict[eIdx]);
           return;
         }
 
-        // 2. Fallback universal (Búsqueda, Detalle, Secciones en cuadrícula):
+        // 2. Fallback universal (Búsqueda, Detalle, Secciones en cuadrícula): lecturas antes de escrituras
         var e = root.querySelectorAll("img[data-poster-src]");
+        var fbLoad = [];
+        var fbEvict = [];
         for (var i = 0; i < e.length; i++) {
           var r = e[i];
           var o = n(r, ".poster, .bento");
@@ -3610,14 +3618,16 @@
               s.right > -80 &&
               s.left < tWin + 180)
           ) {
-            loadImg(r);
+            fbLoad.push(r);
           } else if (
             s &&
             (s.bottom < -400 || s.top > aWin + 600 || s.right < -400 || s.left > tWin + 600)
           ) {
-            evictImg(r);
+            fbEvict.push(r);
           }
         }
+        for (var fl = 0; fl < fbLoad.length; fl++) loadImg(fbLoad[fl]);
+        for (var fe = 0; fe < fbEvict.length; fe++) evictImg(fbEvict[fe]);
       })();
     }, wait);
   }
@@ -3688,7 +3698,8 @@
     i(l, a, n, r, o);
     if (t && t.poster) {
       var d = e("img", "p-img");
-      (d.setAttribute("data-poster-src", t.poster),
+      ((d.decoding = "async"),
+        d.setAttribute("data-poster-src", t.poster),
         (d.onerror = function () {
           if (
             this.src &&
@@ -4095,6 +4106,9 @@
     previewPayload = null,
     xeDefault = null,
     livePreviewAdopted = !1,
+    liveForceFreshNext = !1,
+    livePreviewWatchTimer = null,
+    livePreviewRecoverCount = 0,
     Ht = !1,
     Ut = !1,
     Ft = null,
@@ -4157,12 +4171,42 @@
     Yt("Mostrando todos los canales");
     returnFocus && rt(returnFocus);
   }
+  function resetLiveVideoProgress(v) {
+    if (!v) return;
+    v._xuperLastTime = 0;
+    v._xuperLastProgressAt = 0;
+  }
+  function markLiveVideoProgress(v) {
+    if (!v) return;
+    var cur = Number(v.currentTime) || 0;
+    var hasFrames = !!(window.PalmSystem || window.PalmServiceBridge || v.videoWidth > 0);
+    if (hasFrames && cur > (v._xuperLastTime || 0) + 0.05) {
+      v._xuperLastTime = cur;
+      v._xuperLastProgressAt = Date.now();
+    } else if (hasFrames && v.readyState >= 3 && !v.paused && !v._xuperLastProgressAt) {
+      v._xuperLastTime = cur;
+      v._xuperLastProgressAt = Date.now();
+    }
+  }
+  function isLiveVideoHealthy(v) {
+    if (!v || v.paused || v.error || v.ended || v.readyState < 3) return !1;
+    if (!window.PalmSystem && !window.PalmServiceBridge && !(v.videoWidth > 0)) return !1;
+    if (!v._xuperLastProgressAt) return !1;
+    return Date.now() - v._xuperLastProgressAt < 8000;
+  }
   function destroyBrowserHls(v) {
     if (v) {
       v._onHlsFatal = null;
       v._onHlsAutoplayBlocked = null;
+      resetLiveVideoProgress(v);
     }
     if (v && v._xuperHls) {
+      try {
+        v._xuperHls.stopLoad && v._xuperHls.stopLoad();
+      } catch (e) { }
+      try {
+        v._xuperHls.detachMedia && v._xuperHls.detachMedia();
+      } catch (e) { }
       try {
         v._xuperHls.destroy();
       } catch (e) { }
@@ -4181,19 +4225,34 @@
   function mountBrowserHls(v, url, opts) {
     opts = opts || {};
     destroyBrowserHls(v);
+    resetLiveVideoProgress(v);
     v._onHlsFatal = opts.onFatal || null;
     v._onHlsAutoplayBlocked = opts.onAutoplayBlocked || null;
     var isLive = !!opts.isLive;
-    var hls = new window.Hls({
+    var hlsCfg = {
       enableWorker: !0,
       lowLatencyMode: !1,
       backBufferLength: isLive ? 20 : 60,
       maxBufferLength: 30,
       maxMaxBufferLength: 60,
-    });
+    };
+    if (isLive) {
+      hlsCfg.manifestLoadingMaxRetry = 4;
+      hlsCfg.manifestLoadingRetryDelay = 800;
+      hlsCfg.levelLoadingMaxRetry = 4;
+      hlsCfg.levelLoadingRetryDelay = 800;
+      hlsCfg.fragLoadingMaxRetry = 4;
+      hlsCfg.fragLoadingRetryDelay = 800;
+      hlsCfg.nudgeMaxRetry = 8;
+      hlsCfg.maxBufferHole = 0.8;
+      hlsCfg.liveSyncDurationCount = 3;
+      hlsCfg.liveMaxLatencyDurationCount = 8;
+    }
+    var hls = new window.Hls(hlsCfg);
     v._xuperHls = hls;
     var mediaRecoveries = 0,
-      netRecoveries = 0;
+      netRecoveries = 0,
+      healthyFrags = 0;
     hls.on(window.Hls.Events.MANIFEST_PARSED, function () {
       if (v._xuperHls !== hls) return;
       try {
@@ -4207,8 +4266,16 @@
         v._onHlsAutoplayBlocked && v._onHlsAutoplayBlocked();
       }
     });
+    hls.on(window.Hls.Events.FRAG_BUFFERED, function () {
+      if (v._xuperHls !== hls) return;
+      if (++healthyFrags >= 5) {
+        netRecoveries = 0;
+        mediaRecoveries = 0;
+      }
+    });
     hls.on(window.Hls.Events.ERROR, function (_ev, data) {
       if (v._xuperHls !== hls || !data || !data.fatal) return;
+      healthyFrags = 0;
       if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && netRecoveries < 2) {
         netRecoveries++;
         try {
@@ -4246,10 +4313,46 @@
       }
     } catch (e) { }
   }
+  function clearLivePreviewWatch() {
+    livePreviewWatchTimer && (clearTimeout(livePreviewWatchTimer), (livePreviewWatchTimer = null));
+  }
+  function scheduleLivePreviewWatch(v, gen) {
+    clearLivePreviewWatch();
+    if (!v || window.PalmSystem || window.PalmServiceBridge) return;
+    livePreviewWatchTimer = setTimeout(function () {
+      livePreviewWatchTimer = null;
+      if (gen !== Nt || "home" !== X.screen || 0 !== X.tab || livePreviewAdopted || !Ot) return;
+      var lastAt = v._xuperLastProgressAt || 0;
+      var stalled = !v.paused && (!lastAt || Date.now() - lastAt > 12000);
+      if (stalled) {
+        if (livePreviewRecoverCount < 3) {
+          livePreviewRecoverCount++;
+          liveForceFreshNext = !0;
+          Vt = "";
+          Wt(F[X.channel], !0);
+          return;
+        }
+        ie && ie.classList.remove("is-preview-loading", "is-preview-playing");
+        qt && (qt.textContent = "");
+        return;
+      }
+      if (lastAt && Date.now() - lastAt < 5000 && livePreviewRecoverCount) {
+        livePreviewRecoverCount = 0;
+      }
+      scheduleLivePreviewWatch(v, gen);
+    }, 12e3);
+  }
   function bindLivePreviewEvents(v, gen) {
     if (!v) return;
     var onStart = function () {
-      if (gen === Nt && ie) {
+      markLiveVideoProgress(v);
+      var readyToShow = !!(
+        window.PalmSystem ||
+        window.PalmServiceBridge ||
+        (v.videoWidth > 0 && v.readyState >= 3) ||
+        v.currentTime > 0.1
+      );
+      if (gen === Nt && ie && readyToShow) {
         ie.classList.remove("is-preview-loading");
         ie.classList.add("is-preview-playing");
         if (qt) qt.textContent = "";
@@ -4266,10 +4369,24 @@
     v.oncanplay = onStart;
     v.onplaying = onStart;
     v.ontimeupdate = function () {
+      markLiveVideoProgress(v);
       if (v.currentTime > 0) onStart();
     };
     v.onerror = function () {
-      if (gen === Nt && ie) {
+      if (gen !== Nt) return;
+      clearLivePreviewWatch();
+      liveForceFreshNext = !0;
+      if ("home" === X.screen && 0 === X.tab && !livePreviewAdopted && livePreviewRecoverCount < 2) {
+        livePreviewRecoverCount++;
+        Vt = "";
+        ie && (ie.classList.remove("is-preview-playing"), ie.classList.add("is-preview-loading"));
+        qt && (qt.textContent = "Reconectando " + ((F[X.channel] && F[X.channel].name) || "canal") + "…");
+        setTimeout(function () {
+          gen === Nt && "home" === X.screen && 0 === X.tab && !livePreviewAdopted && Wt(F[X.channel], !0);
+        }, 1200);
+        return;
+      }
+      if (ie) {
         ie.classList.remove(
           "is-preview-loading",
           "is-preview-playing"
@@ -4287,8 +4404,10 @@
     v._onHlsFatal = function () {
       v.onerror && v.onerror();
     };
+    scheduleLivePreviewWatch(v, gen);
   }
   function jt() {
+    clearLivePreviewWatch();
     if (livePreviewAdopted) {
       ensureLivePreviewVideoInHome();
     }
@@ -4308,16 +4427,26 @@
       try {
         Ot.pause();
       } catch (e) { }
+      var hadPreviewSrc = !!(Ot.currentSrc || Ot.getAttribute("src") || Ot.firstChild);
       for (; Ot.firstChild;) Ot.removeChild(Ot.firstChild);
       Ot.removeAttribute("src");
-      try {
-        Ot.load();
-      } catch (e) { }
+      if (hadPreviewSrc) {
+        try {
+          Ot.load();
+        } catch (e) { }
+      }
     }
   }
-  function Wt(e) {
+  function Wt(e, forceFresh) {
     var reqCh = e || F[X.channel];
-    previewTargetKey = (reqCh && (reqCh.channelCode || reqCh.streamUrl)) || "";
+    var reqKey = (reqCh && (reqCh.channelCode || reqCh.streamUrl)) || "";
+    if (reqKey && reqKey !== previewTargetKey && !forceFresh) {
+      livePreviewRecoverCount = 0;
+    }
+    previewTargetKey = reqKey;
+    if (forceFresh) {
+      Vt = "";
+    }
     (Rt && clearTimeout(Rt),
       (Rt = setTimeout(function () {
         ((Rt = null),
@@ -4331,11 +4460,14 @@
             ) {
               var t = e.channelCode || e.streamUrl;
               if (
+                forceFresh ||
                 t !== Vt ||
                 !ie ||
                 (!ie.classList.contains("is-preview-loading") &&
                   !ie.classList.contains("is-preview-playing"))
               ) {
+                var useForce = !!forceFresh || !!liveForceFreshNext;
+                liveForceFreshNext = !1;
                 (jt(), (Vt = t), (previewTargetKey = t));
                 var a = ++Nt;
                 (ie.classList.add("is-preview-loading"),
@@ -4344,8 +4476,8 @@
                   P(
                     "resolveLive",
                     e.streamUrl
-                      ? { streamUrl: e.streamUrl, channelCode: e.channelCode || "", name: e.name || "" }
-                      : { channelCode: e.channelCode, name: e.name || "" },
+                      ? { streamUrl: e.streamUrl, channelCode: e.channelCode || "", force: useForce ? 1 : 0, name: e.name || "" }
+                      : { channelCode: e.channelCode, force: useForce ? 1 : 0, name: e.name || "" },
                     function (e, t) {
                       if (a === Nt && "home" === X.screen && 0 === X.tab) {
                         !e && t && D("live", t);
@@ -4404,7 +4536,7 @@
               }
             }
           })(e || F[X.channel]));
-      }, 220)));
+      }, forceFresh ? 40 : 220)));
   }
   function Xt(e, t) {
     if (e) {
@@ -5517,7 +5649,8 @@
     var d = t ? t.landscape || t.poster : "";
     if (d) {
       var c = e("img", "bento-img");
-      (c.setAttribute("data-poster-src", d),
+      ((c.decoding = "async"),
+        c.setAttribute("data-poster-src", d),
         (c.onerror = function () {
           if (
             this.src &&
@@ -5619,6 +5752,9 @@
             clearInterval(rotateTimer);
             return;
           }
+          if (document.hidden || "home" !== X.screen) return;
+          var heroPage = n(e, ".home-page");
+          if (heroPage && !heroPage.classList.contains("is-current")) return;
           currentDotIndex = (currentDotIndex + 1) % a.dots;
           // Actualizar dots visuales
           for (var d = 0; d < dotElements.length; d++) {
@@ -11800,7 +11936,8 @@
       gn(),
       nn(),
       setInterval(function () {
-        xe &&
+        "player" === X.screen &&
+          xe &&
           !X.streamError &&
           _e &&
           _e.classList.contains("is-active") &&
@@ -12966,11 +13103,14 @@
       try {
         xe.currentTime = 0;
       } catch (e) { }
+      var hadXeSrc = !!(xe.currentSrc || xe.getAttribute("src") || xe.firstChild);
       for (; xe.firstChild;) xe.removeChild(xe.firstChild);
       xe.removeAttribute("src");
-      try {
-        xe.load();
-      } catch (e) { }
+      if (hadXeSrc) {
+        try {
+          xe.load();
+        } catch (e) { }
+      }
       (xe.classList.remove("is-active"),
         Te && (Te.style.display = "block"),
         (function () {
@@ -13225,10 +13365,15 @@
         onPlayerStreamError(xe.error && xe.error.code);
       }),
         (xe.onloadeddata = function () {
-          (Gn(), v(), $r());
+          markLiveVideoProgress(xe);
+          ("live" !== X.playerMode || window.PalmSystem || window.PalmServiceBridge || xe.videoWidth > 0) &&
+            (Gn(), v(), $r());
         }),
         (xe.oncanplay = function () {
-          (Nr(), Gn(), v());
+          markLiveVideoProgress(xe);
+          if ("live" !== X.playerMode || window.PalmSystem || window.PalmServiceBridge || xe.videoWidth > 0) {
+            (Nr(), Gn(), v());
+          }
         }),
         (xe.onloadedmetadata = function () {
           if ((Gn(), v(), "vod" === X.playerMode && "normal" === X.streamMode)) {
@@ -13272,11 +13417,13 @@
             "live" === X.playerMode && logLive("play"),
             "live" === X.playerMode &&
             (resetLiveLatencyGuard(),
-              (liveStallLastTime = Number(xe.currentTime) || 0)),
+              markLiveVideoProgress(xe),
+              (liveStallLastTime = Number(xe.currentTime) || 0),
+              liveStallStableSince || (liveStallStableSince = Date.now())),
             Lr(),
             Gn(),
             v(),
-            "live" === X.playerMode && watchLiveStall(20e3));
+            "live" === X.playerMode && watchLiveStall(12e3));
         }),
         (xe.onended = function () {
           "vod" === X.playerMode && Qn();
@@ -13285,8 +13432,9 @@
           if (
             ("live" === X.playerMode &&
               (function () {
+                markLiveVideoProgress(xe);
                 var liveTime = Number(xe.currentTime) || 0;
-                if (liveTime > liveStallLastTime + 0.25) {
+                if (liveTime > liveStallLastTime + 0.25 && (window.PalmSystem || window.PalmServiceBridge || xe.videoWidth > 0)) {
                   liveStallLastTime = liveTime;
                   liveStallStableSince || (liveStallStableSince = Date.now());
                   if (
@@ -13302,7 +13450,8 @@
               !X.streamError &&
               (xe.currentTime > 0 || xe.readyState >= 2) &&
               ("live" === X.playerMode
-                ? (liveStallTimer || watchLiveStall(20e3), v())
+                ? (liveStallTimer || watchLiveStall(12e3),
+                  (window.PalmSystem || window.PalmServiceBridge || xe.videoWidth > 0 || xe.currentTime > 0.2) && v())
                 : (clearLiveStallWatch(), Gn(), v())),
               "vod" === X.playerMode)
           ) {
@@ -13541,6 +13690,7 @@
             onPlayerStreamError(code);
           },
         });
+        "live" === X.playerMode && watchLiveStall(12e3);
       } else {
         for (
           /* En vivo NO se envía playTime.start=0: forzar el inicio al segmento
@@ -13603,6 +13753,7 @@
           ((X.streamError = "Pulsa OK para iniciar la reproducción"),
             jr(X.streamError));
         }
+        "live" === X.playerMode && watchLiveStall(12e3);
       }
     }
     function v() {
@@ -13885,6 +14036,7 @@
     v.onplay = null;
     v._onHlsFatal = null;
     v._onHlsAutoplayBlocked = null;
+    resetLiveVideoProgress(v);
   }
   function ensureLivePreviewVideoInHome() {
     if (Ot && ie && Ot.parentNode !== ie) {
@@ -13912,11 +14064,13 @@
   }
   function canAdoptLivePreview(ch) {
     if (window.PalmSystem || window.PalmServiceBridge) return !1;
+    if (liveForceFreshNext) return !1;
     if (!Ot || !ie || !Ce || !ch) return !1;
     var key = ch.channelCode || ch.streamUrl;
     if (!key || key !== Vt) return !1;
     if (Rt && previewTargetKey && previewTargetKey !== key) return !1;
-    if (Ot.error || Ot.ended || Ot.readyState < 2) return !1;
+    if (!isLiveVideoHealthy(Ot)) return !1;
+    if (liveDecodeRetries > 0 || liveStallRetries > 0) return !1;
     if (!previewStreamUrl) return !1;
     return !!(Ot._xuperHls || Ot.currentSrc || Ot.src);
   }
@@ -13924,12 +14078,14 @@
     var ch = F[X.channel];
     if (!livePreviewAdopted || !Ot || !ie || xe !== Ot || !ch) return !1;
     if (!(ch.channelCode || ch.streamUrl)) return !1;
-    if (Ot.error || Ot.ended || Ot.readyState < 2) return !1;
+    if (liveDecodeRetries > 0 || liveStallRetries > 0 || X.streamError) return !1;
+    if (!isLiveVideoHealthy(Ot)) return !1;
     return !!(Ot._xuperHls || Ot.currentSrc || Ot.src);
   }
   function attachAdoptedLivePlayerEvents(v) {
     if (!v) return;
     var onLiveReady = function () {
+      markLiveVideoProgress(v);
       Dr();
       jr("");
       Gn();
@@ -13947,6 +14103,7 @@
       jr(X.streamError);
     };
     clearVideoNodeHandlers(v);
+    markLiveVideoProgress(v);
     v.onerror = function () {
       onLiveFatalError(v.error && v.error.code);
     };
@@ -13969,15 +14126,18 @@
       "live" === X.playerMode && logLive("play");
       "live" === X.playerMode &&
         (resetLiveLatencyGuard(),
-          (liveStallLastTime = Number(v.currentTime) || 0));
+          markLiveVideoProgress(v),
+          (liveStallLastTime = Number(v.currentTime) || 0),
+          liveStallStableSince || (liveStallStableSince = Date.now()));
       Lr();
       onLiveReady();
-      "live" === X.playerMode && watchLiveStall(20e3);
+      "live" === X.playerMode && watchLiveStall(12e3);
     };
     v.ontimeupdate = function () {
       if ("live" === X.playerMode) {
+        markLiveVideoProgress(v);
         var liveTime = Number(v.currentTime) || 0;
-        if (liveTime > liveStallLastTime + 0.25) {
+        if (liveTime > liveStallLastTime + 0.25 && (window.PalmSystem || window.PalmServiceBridge || v.videoWidth > 0)) {
           liveStallLastTime = liveTime;
           liveStallStableSince || (liveStallStableSince = Date.now());
           if (
@@ -13990,8 +14150,8 @@
           }
         }
         if (!X.streamError && (v.currentTime > 0 || v.readyState >= 2)) {
-          liveStallTimer || watchLiveStall(20e3);
-          onLiveReady();
+          liveStallTimer || watchLiveStall(12e3);
+          (window.PalmSystem || window.PalmServiceBridge || v.videoWidth > 0 || v.currentTime > 0.2) && onLiveReady();
         }
       }
     };
@@ -14011,6 +14171,7 @@
     };
   }
   function adoptLivePreviewToPlayer(ch) {
+    clearLivePreviewWatch();
     Rt && (clearTimeout(Rt), (Rt = null));
     Nt++;
     eo && (clearTimeout(eo), (eo = null));
@@ -14024,11 +14185,14 @@
       try {
         xeDefault.pause();
       } catch (e) { }
+      var hadDefSrc = !!(xeDefault.currentSrc || xeDefault.getAttribute("src") || xeDefault.firstChild);
       for (; xeDefault.firstChild;) xeDefault.removeChild(xeDefault.firstChild);
       xeDefault.removeAttribute("src");
-      try {
-        xeDefault.load();
-      } catch (e) { }
+      if (hadDefSrc) {
+        try {
+          xeDefault.load();
+        } catch (e) { }
+      }
       xeDefault.classList.remove("is-active");
     }
     clearVideoNodeHandlers(Ot);
@@ -14076,7 +14240,7 @@
       }
     } catch (e) { }
     logLive("play");
-    watchLiveStall(20e3);
+    watchLiveStall(12e3);
   }
   function restoreLivePreviewFromPlayer(ch) {
     clearLiveStallWatch();
@@ -14098,6 +14262,7 @@
     clearVideoNodeHandlers(Ot);
     ensureLivePreviewVideoInHome();
     bindLivePreviewEvents(Ot, gen);
+    markLiveVideoProgress(Ot);
     gr = "";
     mr = "";
     wr = !1;
@@ -14157,8 +14322,10 @@
     } else if (adoptLivePreview) {
       pi();
     } else {
+      var needForce = !!liveForceFreshNext;
+      liveForceFreshNext = !1;
       pi();
-      to(curLiveCh);
+      to(curLiveCh, !1, needForce);
     }
   }
   var Zr = 0,
@@ -14180,6 +14347,7 @@
     liveDecodeCooldown = 0,
     liveLogBuf = [],
     liveLogTimer = null,
+    liveLogUrgent = !1,
     /* Vigilante de tirones en VOD (equivalente al "Fluido → Normal → Fluido"
        manual): clave del título, última muestra de cuadros descartados, marca
        de tiempo de esa muestra, rescates hechos y fin del enfriamiento. */
@@ -14214,16 +14382,24 @@
         ch: String((F[X.channel] && F[X.channel].name) || "").slice(0, 40),
       });
       if (liveLogBuf.length > 60) liveLogBuf.shift();
-      liveLogTimer ||
-        (liveLogTimer = setTimeout(function () {
+      var isUrgent = /err|recover|stall|freeze|watchdog|fail|abort/i.test(String(ev || ""));
+      if (liveLogTimer && isUrgent && !liveLogUrgent) {
+        clearTimeout(liveLogTimer);
+        liveLogTimer = null;
+      }
+      if (!liveLogTimer) {
+        liveLogUrgent = isUrgent;
+        liveLogTimer = setTimeout(function () {
           liveLogTimer = null;
+          liveLogUrgent = !1;
           var batch = liveLogBuf;
           liveLogBuf = [];
           if (!batch.length) return;
           try {
             P("liveLog", { events: batch }, function () { }, 8e3);
           } catch (e) { }
-        }, 1500));
+        }, isUrgent ? 1200 : 6e3);
+      }
     } catch (e) { }
   }
   function clearLiveStallWatch() {
@@ -14252,10 +14428,12 @@
   function liveRecoverFromError(code) {
     if ("live" !== X.playerMode || "player" !== X.screen) return !1;
     if (Date.now() < liveDecodeCooldown) return !1;
-    if (liveDecodeRetries >= 2) return !1;
+    if (liveDecodeRetries >= 3) return !1;
     liveDecodeRetries++;
     liveDecodeCooldown = Date.now() + 4e3;
     liveStallRetries = 0;
+    liveStallStableSince = 0;
+    liveForceFreshNext = !0;
     X.streamError = "";
     logLive("recover" + (code || ""));
     jr("Reconectando señal…");
@@ -14268,12 +14446,13 @@
       "live" === X.playerMode &&
         "player" === X.screen &&
         to(F[X.channel], !0, !0);
-    }, 600);
+    }, 500);
     return !0;
   }
   function watchLiveStall(delay, mark) {
     clearLiveStallWatch();
     if ("live" !== X.playerMode || !xe || "player" !== X.screen) return;
+    var checkDelay = delay || 12e3;
     liveWatchSample = Number(xe.currentTime) || 0;
     liveStallTimer = setTimeout(function () {
       liveStallTimer = null;
@@ -14286,20 +14465,33 @@
         return;
       var cur = Number(xe.currentTime) || 0;
       if (xe.paused) {
-        /* Pausa pedida por el espectador: se respeta. Si el televisor se
-           pausó solo (vacío de buffer), se reanuda una vez. */
-        if (!liveUserPaused) {
+        /* Pausa pedida por el espectador: se respeta. Si el reproductor se
+           pausó solo (vacío de buffer), se reanuda una vez y si sigue trabado se recarga. */
+        if (liveUserPaused) {
+          watchLiveStall(checkDelay);
+          return;
+        }
+        if (!xe._liveAutoResumed) {
+          xe._liveAutoResumed = !0;
           try {
             var pr = xe.play();
             pr && pr.catch && pr.catch(function () { });
             logLive("resume");
           } catch (e) { }
+          watchLiveStall(4e3);
+          return;
         }
-        watchLiveStall(delay);
-        return;
       }
-      if (cur > liveWatchSample + 0.8) {
-        watchLiveStall(delay);
+      xe._liveAutoResumed = !1;
+      var hasVideoFrames = !!(window.PalmSystem || window.PalmServiceBridge || xe.videoWidth > 0);
+      if (cur > liveWatchSample + 0.4 && hasVideoFrames) {
+        liveStallStableSince || (liveStallStableSince = Date.now());
+        if (Date.now() - liveStallStableSince >= 3e4 && (liveStallRetries || liveDecodeRetries)) {
+          liveStallRetries = 0;
+          liveDecodeRetries = 0;
+          liveDecodeCooldown = 0;
+        }
+        watchLiveStall(checkDelay);
         return;
       }
       var end = 0;
@@ -14307,16 +14499,9 @@
         if (xe.buffered && xe.buffered.length > 0)
           end = xe.buffered.end(xe.buffered.length - 1);
       } catch (e) { }
-      /* Si la reproducción en vivo tiene buffer saludable (más de 1.5s por
-         delante) y readyState >= 3, el canal está fluyendo normalmente y
-         NO se debe interrumpir ni recargar. */
-      if ("live" === X.playerMode && end > cur + 1.5 && xe.readyState >= 3) {
-        watchLiveStall(delay);
-        return;
-      }
       /* nudge desactivado en live: seek sobre HLS/TS nativo de webOS Starfish
          destruye el demuxer y deja la pantalla congelada (MEDIA_ERR_DECODE).
-         En live simplemente dejamos que el watchdog continúe. */
+         En live simplemente recargamos un stream/token fresco si cur no avanza. */
       if (end > cur + 1 && "vod" === X.playerMode) {
         try {
           xe.currentTime = Math.min(end - 0.5, cur + 5);
@@ -14325,17 +14510,21 @@
           return;
         } catch (e) { }
       }
-      if (liveStallRetries < 2) {
+      liveStallStableSince = 0;
+      if (liveStallRetries < 3) {
         liveStallRetries++;
+        liveForceFreshNext = !0;
         resetLiveLatencyGuard();
         logLive("stall" + (xe.readyState || 0));
         logLive("reload");
+        jr("Reconectando señal…");
         to(F[X.channel], !0, !0);
         return;
       }
       logLive("freeze" + (xe.readyState || 0));
-      watchLiveStall(3e4);
-    }, delay || 20e3);
+      liveStallRetries = 2;
+      watchLiveStall(25e3);
+    }, checkDelay);
   }
   function to(e, t, force) {
     if (
@@ -14343,6 +14532,10 @@
         e || (e = F[X.channel]),
         e && (e.channelCode || e.streamUrl))
     ) {
+      if (liveForceFreshNext) {
+        force = !0;
+        liveForceFreshNext = !1;
+      }
       if (F && F.length) {
         var idx = F.indexOf(e);
         if (idx >= 0) X.channel = idx;
@@ -14350,6 +14543,7 @@
       /* Se guarda solo cuando el canal realmente empieza a reproducirse, no
          al recorrer la lista con el cursor. */
       rememberLiveChannel();
+      liveStallStableSince = 0;
       liveStallChannel !== X.channel &&
         ((liveStallChannel = X.channel),
           (liveStallRetries = 0),
@@ -14367,9 +14561,10 @@
           destroyBrowserHls(xe);
           clearVideoNodeHandlers(xe);
           xe.pause();
+          var hadSrc = !!(xe.currentSrc || xe.getAttribute("src") || xe.firstChild);
           for (; xe.firstChild;) xe.removeChild(xe.firstChild);
           xe.removeAttribute("src");
-          xe.load();
+          if (hadSrc) xe.load();
         }
       } catch (errZap) { }
       var doResolveLive = function () {
@@ -14384,6 +14579,7 @@
               if (t === Zr) {
                 if (errLive || !resPayload || !1 === resPayload.returnValue) {
                   clearLiveStallWatch();
+                  liveForceFreshNext = !0;
                   try {
                     xe && (xe.pause(), xe.removeAttribute("src"), xe.load());
                   } catch (errErr) { }
@@ -14410,6 +14606,7 @@
                 var i = resPayload.proxyPath || resPayload.url;
                 if (!i) {
                   clearLiveStallWatch();
+                  liveForceFreshNext = !0;
                   try {
                     xe && (xe.pause(), xe.removeAttribute("src"), xe.load());
                   } catch (errNoUrl) { }
@@ -14423,8 +14620,7 @@
                   previewStreamUrl = i;
                   previewPayload = resPayload;
                 }
-                (jr(""),
-                  pi(),
+                (pi(),
                   Gr(i, {
                     keepAdoptedLive: livePreviewAdopted && xe === Ot,
                     skipAbort: !0,

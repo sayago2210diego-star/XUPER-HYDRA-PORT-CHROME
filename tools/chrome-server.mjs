@@ -282,6 +282,12 @@ function getProxyPort() {
   }
 }
 
+const localProxyAgent = new http.Agent({
+  keepAlive: true,
+  maxSockets: 16,
+  keepAliveMsecs: 15000,
+});
+
 function forwardLocalHttp(req, res, targetPort, targetPath, rewritePlaylistPort) {
   const fwdHeaders = { ...req.headers };
   delete fwdHeaders.host;
@@ -293,6 +299,7 @@ function forwardLocalHttp(req, res, targetPort, targetPath, rewritePlaylistPort)
       path: targetPath,
       method: req.method,
       headers: fwdHeaders,
+      agent: localProxyAgent,
     },
     (upRes) => {
       const ct = String(upRes.headers["content-type"] || "");
@@ -331,7 +338,7 @@ function forwardLocalHttp(req, res, targetPort, targetPath, rewritePlaylistPort)
       res.end();
     }
   });
-  req.on("close", () => {
+  res.on("close", () => {
     if (!res.writableFinished) {
       try {
         upReq.destroy();
@@ -345,7 +352,7 @@ function forwardLocalHttp(req, res, targetPort, targetPath, rewritePlaylistPort)
   }
 }
 
-function serveStatic(req, res, pathname) {
+function serveStatic(req, res, pathname, urlObj) {
   let relPath = pathname === "/" ? "/index.html" : pathname;
   if (relPath === "/favicon.ico") relPath = "/assets/aistudio/logo_af2c7f07.png";
   if (
@@ -383,27 +390,74 @@ function serveStatic(req, res, pathname) {
   }
   if (stat.isDirectory()) {
     const idx = path.join(filePath, "index.html");
-    if (!fs.existsSync(idx)) return false;
-    return serveFile(res, idx);
+    let idxStat;
+    try {
+      idxStat = fs.statSync(idx);
+    } catch {
+      return false;
+    }
+    return serveFile(req, res, idx, idxStat, urlObj);
   }
-  return serveFile(res, filePath);
+  return serveFile(req, res, filePath, stat, urlObj);
 }
 
-function serveFile(res, filePath) {
-  fs.readFile(filePath, (err, content) => {
-    if (err) {
-      res.writeHead(err.code === "ENOENT" ? 404 : 500).end("Error");
-      return;
-    }
-    const ext = path.extname(filePath).toLowerCase();
-    res.writeHead(200, {
-      "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
-      "Content-Length": content.length,
-      "Cache-Control": "no-store",
+function serveFile(req, res, filePath, stat, urlObj) {
+  const ext = path.extname(filePath).toLowerCase();
+  const isHtml = ext === ".html";
+  const hasVersionParam = Boolean(urlObj && urlObj.searchParams && urlObj.searchParams.has("v"));
+  const isStaticMedia = /\.(?:png|jpe?g|webp|gif|svg|ico|woff2?|otf|ttf)$/i.test(ext);
+  const cacheControl = isHtml
+    ? "no-store"
+    : hasVersionParam || isStaticMedia
+      ? "public, max-age=86400"
+      : "no-cache";
+  const etag = `"${stat.size}-${Math.trunc(stat.mtimeMs)}"`;
+
+  if (!isHtml && req.headers["if-none-match"] === etag) {
+    res.writeHead(304, {
+      ETag: etag,
+      "Cache-Control": cacheControl,
       "X-Content-Type-Options": "nosniff",
     });
-    res.end(content);
+    res.end();
+    return true;
+  }
+
+  const headers = {
+    "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
+    "Content-Length": stat.size,
+    "Cache-Control": cacheControl,
+    "X-Content-Type-Options": "nosniff",
+  };
+  if (!isHtml) headers.ETag = etag;
+
+  if (req.method === "HEAD") {
+    res.writeHead(200, headers);
+    res.end();
+    return true;
+  }
+
+  const stream = fs.createReadStream(filePath);
+  stream.on("open", () => {
+    if (!res.headersSent && !res.writableEnded) {
+      res.writeHead(200, headers);
+    }
   });
+  stream.on("error", (err) => {
+    if (!res.headersSent && !res.writableEnded) {
+      res.writeHead(err.code === "ENOENT" ? 404 : 500).end("Error");
+    } else if (!res.writableEnded) {
+      res.destroy();
+    }
+  });
+  res.on("close", () => {
+    if (!res.writableFinished) {
+      try {
+        stream.destroy();
+      } catch {}
+    }
+  });
+  stream.pipe(res);
   return true;
 }
 
@@ -539,7 +593,7 @@ const server = http.createServer((req, res) => {
   }
 
   if (req.method === "GET" || req.method === "HEAD") {
-    if (serveStatic(req, res, pathname)) return;
+    if (serveStatic(req, res, pathname, urlObj)) return;
   }
 
   sendJson(res, 404, {

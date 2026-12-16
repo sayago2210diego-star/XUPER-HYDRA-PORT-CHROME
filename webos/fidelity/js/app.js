@@ -14934,10 +14934,26 @@
     }
   }
   function so() {
-    var welcomeVersion = t("screen-welcome");
-    welcomeVersion = welcomeVersion && welcomeVersion.querySelector(".welcome-version");
-    welcomeVersion && (welcomeVersion.textContent = "v" + APP_VERSION);
-    oo();
+    (et && (clearInterval(et), (et = null)),
+      tt && (clearTimeout(tt), (tt = null)),
+      (tt = setTimeout(function () {
+        vt();
+      }, 3200)),
+      !window.PalmSystem &&
+        !window.PalmServiceBridge &&
+        setTimeout(function () {
+          "player" !== X.screen && !Ut && !Ht && !ji && !zi && oa(!0);
+        }, 5500));
+    try {
+      var welcomeVersion = t("screen-welcome");
+      welcomeVersion = welcomeVersion && welcomeVersion.querySelector(".welcome-version");
+      welcomeVersion && (welcomeVersion.textContent = "v" + APP_VERSION);
+    } catch (e) { }
+    try {
+      oo();
+    } catch (e) {
+      console.error("updateScale error:", e);
+    }
     window.addEventListener("resize", oo, !1);
     window.addEventListener("orientationchange", oo, !1);
     document.addEventListener("visibilitychange", oo, !1);
@@ -15108,16 +15124,6 @@
     try {
       P("prewarm", {}, function () { });
     } catch (e) { }
-    (et && (clearInterval(et), (et = null)),
-      tt && (clearTimeout(tt), (tt = null)),
-      (tt = setTimeout(function () {
-        vt();
-      }, 3200)),
-      !window.PalmSystem &&
-        !window.PalmServiceBridge &&
-        setTimeout(function () {
-          "player" !== X.screen && !Ut && !Ht && !ji && !zi && oa(!0);
-        }, 5500));
     try {
       V();
     } catch (e) {

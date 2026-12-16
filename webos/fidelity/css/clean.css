@@ -2119,10 +2119,10 @@ body,
 .welcome-logo {
   position: absolute !important;
   left: 50% !important;
-  top: 250px !important;
-  width: 440px !important;
-  height: 440px !important;
-  margin-left: -220px !important;
+  top: 260px !important;
+  width: 340px !important;
+  height: 340px !important;
+  margin-left: -170px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -2136,6 +2136,8 @@ body,
 .welcome-logo img {
   width: 100% !important;
   height: 100% !important;
+  max-width: 340px !important;
+  max-height: 340px !important;
   object-fit: contain !important;
   display: block !important;
   -webkit-animation: hydraLogoLoaderPulse 1.8s ease-in-out infinite !important;
@@ -2151,7 +2153,7 @@ body,
 }
 
 .welcome-version {
-  top: 720px !important;
+  top: 635px !important;
   font-size: 19px !important;
   letter-spacing: 2px !important;
   color: #a3a29b !important;

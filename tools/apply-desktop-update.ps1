@@ -89,7 +89,28 @@ try {
         } catch {}
     }
 
-    Start-Sleep -Milliseconds 900
+    Start-Sleep -Milliseconds 600
+    if ($ServerPid -gt 0) {
+        for ($w = 0; $w -lt 20; $w++) {
+            $still = Get-Process -Id $ServerPid -ErrorAction SilentlyContinue
+            if (-not $still) { break }
+            Start-Sleep -Milliseconds 250
+        }
+    }
+    if ($ServerPort -gt 0) {
+        for ($p = 0; $p -lt 16; $p++) {
+            $inUse = $false
+            try {
+                $client = New-Object System.Net.Sockets.TcpClient
+                $iar = $client.BeginConnect('127.0.0.1', $ServerPort, $null, $null)
+                $ok = $iar.AsyncWaitHandle.WaitOne(150, $false)
+                if ($ok -and $client.Connected) { $inUse = $true }
+                $client.Close()
+            } catch {}
+            if (-not $inUse) { break }
+            Start-Sleep -Milliseconds 250
+        }
+    }
 
     if (-not (Test-Path -LiteralPath $ZipPath)) {
         throw "No se encontro el archivo ZIP descargado en: $ZipPath"

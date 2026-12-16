@@ -11,6 +11,7 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+const realProcessExit = process.exit.bind(process);
 const require = createRequire(import.meta.url);
 const Module = require("node:module");
 
@@ -439,10 +440,34 @@ function serveFile(req, res, filePath, stat, urlObj) {
     return true;
   }
 
+  if (stat.size <= 4 * 1024 * 1024) {
+    fs.readFile(filePath, (err, data) => {
+      if (err) {
+        if (!res.headersSent && !res.writableEnded) {
+          res.writeHead(err.code === "ENOENT" ? 404 : 500).end("Error");
+        }
+        return;
+      }
+      if (!res.headersSent && !res.writableEnded) {
+        res.writeHead(200, {
+          ...headers,
+          "Content-Length": data.length,
+        });
+        res.end(data);
+      }
+    });
+    return true;
+  }
+
   const stream = fs.createReadStream(filePath);
   stream.on("open", () => {
     if (!res.headersSent && !res.writableEnded) {
       res.writeHead(200, headers);
+      stream.pipe(res);
+    } else {
+      try {
+        stream.destroy();
+      } catch {}
     }
   });
   stream.on("error", (err) => {
@@ -459,7 +484,6 @@ function serveFile(req, res, filePath, stat, urlObj) {
       } catch {}
     }
   });
-  stream.pipe(res);
   return true;
 }
 
@@ -834,9 +858,12 @@ function handleDesktopApplyUpdate(payload) {
 
       setTimeout(() => {
         try {
-          server.close(() => process.exit(0));
+          if (typeof server.closeAllConnections === "function") {
+            server.closeAllConnections();
+          }
+          server.close(() => realProcessExit(0));
         } catch {}
-        setTimeout(() => process.exit(0), 600);
+        setTimeout(() => realProcessExit(0), 400);
       }, 1400);
     } catch (err) {
       try {
@@ -1094,7 +1121,7 @@ server.on("error", (err) => {
             settled = true;
             console.log(`[chrome-server] Hydra TV for Chrome ya esta ejecutandose en ${existingUrl}`);
             if (shouldOpenBrowser) openInChrome(existingUrl);
-            setTimeout(() => process.exit(0), 400);
+            setTimeout(() => realProcessExit(0), 400);
             return;
           }
         } catch {}
@@ -1109,7 +1136,7 @@ server.on("error", (err) => {
     return;
   }
   console.error("[chrome-server] Error al iniciar servidor:", err && err.message ? err.message : err);
-  process.exit(1);
+  realProcessExit(1);
 });
 
 server.listen(PORT, HOST, () => {

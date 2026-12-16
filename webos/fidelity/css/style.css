@@ -63,6 +63,26 @@ div, section, span { outline: none; }
   background: #000 url(../assets/original/welcome/wind_bg.webp) center center no-repeat;
   background-size: 1920px 1080px;
 }
+.welcome-logo {
+  position: absolute;
+  left: 50%;
+  top: 240px;
+  width: 340px;
+  height: 340px;
+  margin-left: -170px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.welcome-logo img {
+  width: 100%;
+  height: 100%;
+  max-width: 340px;
+  max-height: 340px;
+  object-fit: contain;
+  display: block;
+}
 .welcome-name {
   position: absolute;
   left: 0; right: 0;
@@ -90,8 +110,9 @@ div, section, span { outline: none; }
   top: 748.5px;
   width: 333px;                     /* 222dp */
   height: 30px;                     /* 20dp  */
+  overflow: hidden;
 }
-.welcome-loading img { width: 333px; height: 30px; }
+.welcome-loading img { width: 333px; height: 30px; object-fit: contain; }
 
 /* =============================================================================
    HOME  (activity_home.xml)

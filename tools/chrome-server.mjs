@@ -292,16 +292,45 @@ function getProxyPort() {
   }
 }
 
-const localProxyAgent = new http.Agent({
-  keepAlive: true,
-  maxSockets: 16,
-  keepAliveMsecs: 15000,
-});
+function isTransientProxyStatus(status) {
+  return status === 502 || status === 503 || status === 504 || status === 530;
+}
 
-function forwardLocalHttp(req, res, targetPort, targetPath, rewritePlaylistPort) {
+function forwardLocalHttp(req, res, targetPort, targetPath, rewritePlaylistPort, attempt = 0) {
+  const isM3u8Path = Boolean(rewritePlaylistPort && /\.m3u8(?:$|\?)/i.test(targetPath));
+  const isIdempotent = req.method === "GET" || req.method === "HEAD";
+  const maxRetries = isIdempotent ? 2 : 0;
   const fwdHeaders = { ...req.headers };
   delete fwdHeaders.host;
   delete fwdHeaders.connection;
+  delete fwdHeaders["keep-alive"];
+  delete fwdHeaders["proxy-connection"];
+  delete fwdHeaders["accept-encoding"];
+  if (isIdempotent) {
+    delete fwdHeaders["transfer-encoding"];
+  }
+  if (isM3u8Path) {
+    delete fwdHeaders["if-none-match"];
+    delete fwdHeaders["if-modified-since"];
+    delete fwdHeaders.range;
+  }
+  fwdHeaders.connection = "close";
+
+  let clientClosed = false;
+  let responded = false;
+  let retryScheduled = false;
+
+  const scheduleRetry = (delayMs) => {
+    if (retryScheduled || clientClosed || res.writableEnded || res.headersSent) return false;
+    retryScheduled = true;
+    setTimeout(() => {
+      if (!clientClosed && !res.writableEnded && !res.headersSent) {
+        forwardLocalHttp(req, res, targetPort, targetPath, rewritePlaylistPort, attempt + 1);
+      }
+    }, delayMs);
+    return true;
+  };
+
   const upReq = http.request(
     {
       hostname: "127.0.0.1",
@@ -309,53 +338,144 @@ function forwardLocalHttp(req, res, targetPort, targetPath, rewritePlaylistPort)
       path: targetPath,
       method: req.method,
       headers: fwdHeaders,
-      agent: localProxyAgent,
+      // Loopback TCP is sub-millisecond; disabling keep-alive pooling prevents
+      // reusing reset sockets from proxy.js ("socket hang up" / HTTP 502).
+      agent: false,
     },
     (upRes) => {
+      responded = true;
+      upReq.setTimeout(0);
+      const status = upRes.statusCode || 200;
+
+      if (isIdempotent && isTransientProxyStatus(status) && attempt < maxRetries && !clientClosed) {
+        upRes.resume();
+        if (scheduleRetry(150 + attempt * 250)) return;
+      }
+
       const ct = String(upRes.headers["content-type"] || "");
       const isPlaylist =
         rewritePlaylistPort &&
+        status < 400 &&
         (/\.m3u8(?:$|\?)/i.test(targetPath) || /mpegurl/i.test(ct));
+
+      if (status >= 400) {
+        console.warn(`[chrome-proxy] ${targetPath.slice(0, 64)} -> HTTP ${status}`);
+      }
+
       if (isPlaylist) {
         const chunks = [];
         upRes.on("data", (chunk) => chunks.push(chunk));
+        upRes.on("error", (err) => {
+          if (!clientClosed && !res.headersSent && !res.writableEnded && attempt < maxRetries) {
+            if (scheduleRetry(150 + attempt * 250)) return;
+          }
+          console.warn(`[chrome-proxy] error leyendo playlist: ${(err && (err.code || err.message)) || err}`);
+          if (!res.headersSent && !res.writableEnded) {
+            res.writeHead(502, {
+              "Content-Type": "text/plain; charset=utf-8",
+              "Cache-Control": "no-store",
+              "Access-Control-Allow-Origin": "*",
+            });
+            res.end("Playlist stream error");
+          } else if (!res.writableEnded) {
+            try {
+              res.destroy();
+            } catch {}
+          }
+        });
         upRes.on("end", () => {
-          if (res.writableEnded) return;
+          if (res.writableEnded || clientClosed || retryScheduled) return;
           const prefixRe = new RegExp(`http://127\\.0\\.0\\.1:${rewritePlaylistPort}/`, "g");
           const body = Buffer.concat(chunks)
             .toString("utf8")
             .replace(prefixRe, "/");
           const outHeaders = { ...upRes.headers };
           delete outHeaders["transfer-encoding"];
+          delete outHeaders["content-encoding"];
+          delete outHeaders["content-range"];
+          delete outHeaders.connection;
+          delete outHeaders["keep-alive"];
           outHeaders["content-length"] = Buffer.byteLength(body);
+          outHeaders["cache-control"] = "no-cache, no-store";
           outHeaders["access-control-allow-origin"] = "*";
-          res.writeHead(upRes.statusCode || 200, outHeaders);
+          res.writeHead(status, outHeaders);
           res.end(body);
         });
         return;
       }
+
       const outHeaders = { ...upRes.headers };
+      delete outHeaders.connection;
+      delete outHeaders["keep-alive"];
       outHeaders["access-control-allow-origin"] = "*";
-      res.writeHead(upRes.statusCode || 200, outHeaders);
+      res.writeHead(status, outHeaders);
+      upRes.on("error", (err) => {
+        if (!clientClosed) {
+          console.warn(`[chrome-proxy] stream cortado: ${(err && (err.code || err.message)) || err}`);
+        }
+        if (!res.writableEnded) {
+          try {
+            res.destroy();
+          } catch {}
+        }
+      });
       upRes.pipe(res);
     }
   );
+
+  upReq.setTimeout(25000, () => {
+    try {
+      upReq.destroy(Object.assign(new Error("Upstream local timeout"), { code: "ETIMEDOUT" }));
+    } catch {}
+  });
+
   upReq.on("error", (err) => {
+    if (retryScheduled) return;
+    const code = err && err.code;
+    const msg = String((err && err.message) || "");
+    if (
+      !clientClosed &&
+      !responded &&
+      isIdempotent &&
+      attempt < maxRetries &&
+      (code === "ECONNRESET" ||
+        code === "EPIPE" ||
+        code === "ECONNREFUSED" ||
+        code === "ETIMEDOUT" ||
+        /socket hang up/i.test(msg))
+    ) {
+      if (scheduleRetry(100 + attempt * 200)) return;
+    }
+    if (!clientClosed) {
+      console.warn(`[chrome-proxy] error local (${code || msg || "err"}) en ${targetPath.slice(0, 64)}`);
+    }
     if (!res.headersSent && !res.writableEnded) {
-      res.writeHead(502, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end((err && err.message) || "Upstream proxy error");
+      res.writeHead(502, {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Access-Control-Allow-Origin": "*",
+      });
+      res.end(msg || "Upstream proxy error");
     } else if (!res.writableEnded) {
-      res.end();
+      try {
+        res.destroy();
+      } catch {}
     }
   });
-  res.on("close", () => {
+
+  const onClientAbort = () => {
+    if (retryScheduled) return;
+    clientClosed = true;
     if (!res.writableFinished) {
       try {
         upReq.destroy();
       } catch {}
     }
-  });
-  if (req.method !== "GET" && req.method !== "HEAD") {
+  };
+  req.on("aborted", onClientAbort);
+  res.on("close", onClientAbort);
+
+  if (!isIdempotent) {
     req.pipe(upReq);
   } else {
     upReq.end();

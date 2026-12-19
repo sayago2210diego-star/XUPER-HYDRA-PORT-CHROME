@@ -53,10 +53,30 @@ Write-Step ''
 
 # Detener una instancia previa si estaba corriendo desde %LocalAppData%\HydraTV
 try {
-    Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
-        Where-Object { $_.CommandLine -and $_.CommandLine -like "*$installDir*" } |
+    $installClean = $installDir.TrimEnd('\')
+    Get-CimInstance Win32_Process -Filter "Name = 'node.exe' OR Name = 'ffmpeg.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -and $_.CommandLine -like "*$installClean*" } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 } catch {}
+
+function Copy-FileWithRetry([string]$srcFile, [string]$dstFile) {
+    $attempts = 4
+    for ($i = 1; $i -le $attempts; $i++) {
+        try {
+            if (Test-Path -LiteralPath $dstFile) {
+                $existing = Get-Item -LiteralPath $dstFile -Force -ErrorAction SilentlyContinue
+                if ($existing -and ($existing.Attributes -band [System.IO.FileAttributes]::ReadOnly)) {
+                    $existing.Attributes = $existing.Attributes -bxor [System.IO.FileAttributes]::ReadOnly
+                }
+            }
+            Copy-Item -LiteralPath $srcFile -Destination $dstFile -Force
+            return
+        } catch {
+            if ($i -eq $attempts) { throw }
+            Start-Sleep -Milliseconds (300 * $i)
+        }
+    }
+}
 
 function Copy-FilteredTree([string]$src, [string]$dst, [string[]]$excludeNames = @(), [string[]]$excludeExts = @()) {
     if (-not (Test-Path -LiteralPath $src)) { return }
@@ -70,7 +90,7 @@ function Copy-FilteredTree([string]$src, [string]$dst, [string[]]$excludeNames =
             Copy-FilteredTree -src $item.FullName -dst (Join-Path $dst $item.Name) -excludeNames $excludeNames -excludeExts $excludeExts
         } else {
             if ($excludeExts -contains $item.Extension.ToLowerInvariant()) { return }
-            Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $dst $item.Name) -Force
+            Copy-FileWithRetry -srcFile $item.FullName -dstFile (Join-Path $dst $item.Name)
         }
     }
 }
@@ -81,7 +101,7 @@ Write-Step '  [1/4] Copiando archivos de la aplicacion...' 'Yellow'
 foreach ($fileName in @('ABRIR-HYDRA-CHROME.bat', 'package.json', 'version.json', 'metadata.json')) {
     $srcFile = Join-Path $rootDir $fileName
     if (Test-Path -LiteralPath $srcFile) {
-        Copy-Item -LiteralPath $srcFile -Destination (Join-Path $installDir $fileName) -Force
+        Copy-FileWithRetry -srcFile $srcFile -dstFile (Join-Path $installDir $fileName)
     }
 }
 
@@ -91,7 +111,7 @@ New-Item -ItemType Directory -Path $dstTools -Force | Out-Null
 foreach ($toolFile in @('chrome-server.mjs', 'ensure-desktop-runtime.ps1', 'install-desktop-app.ps1', 'apply-desktop-update.ps1')) {
     $srcTool = Join-Path $rootDir ("tools\" + $toolFile)
     if (Test-Path -LiteralPath $srcTool) {
-        Copy-Item -LiteralPath $srcTool -Destination (Join-Path $dstTools $toolFile) -Force
+        Copy-FileWithRetry -srcFile $srcTool -dstFile (Join-Path $dstTools $toolFile)
     }
 }
 $srcVendor = Join-Path $rootDir 'tools\vendor'
@@ -125,9 +145,20 @@ Copy-FilteredTree `
 # Preparar Node.js y FFmpeg portables si hacen falta
 Write-Step '  [2/4] Verificando Node.js y FFmpeg portables...' 'Yellow'
 $runtimeScript = Join-Path $installDir 'tools\ensure-desktop-runtime.ps1'
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $runtimeScript
-if ($LASTEXITCODE -ne 0) {
-    throw 'No se pudo preparar Node.js portable automaticamente.'
+try {
+    & $runtimeScript
+    $rtCode = $LASTEXITCODE
+    if ($null -ne $rtCode -and $rtCode -ne 0) {
+        throw "ensure-desktop-runtime.ps1 devolvio codigo $rtCode"
+    }
+} catch {
+    $hasLocalNode = (Test-Path -LiteralPath (Join-Path $installDir 'tools\vendor\node.exe')) -or
+                    (Test-Path -LiteralPath (Join-Path $env:LocalAppData 'XuperTV\runtime\node.exe')) -or
+                    (Get-Command node.exe -ErrorAction SilentlyContinue)
+    if (-not $hasLocalNode) {
+        throw 'No se pudo preparar Node.js portable automaticamente.'
+    }
+    Write-Step ('  [!] Aviso en verificacion de runtime (Node.js ya existe): ' + $_.Exception.Message) 'Yellow'
 }
 
 # Resolver el icono prioritariamente como icon\logo.ico

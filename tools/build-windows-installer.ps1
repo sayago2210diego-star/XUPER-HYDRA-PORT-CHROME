@@ -115,7 +115,9 @@ exit /b 0
     }
 
     $zipSizeMb = [Math]::Round(((Get-Item -LiteralPath $zipOut).Length / 1MB), 2)
+    $zipHash = (Get-FileHash -LiteralPath $zipOut -Algorithm SHA256).Hash
     Write-Host "  [OK] ZIP limpio generado: $zipOut ($zipSizeMb MB, $entryCount archivos)" -ForegroundColor Green
+    Write-Host "  [OK] desktopSha256: $zipHash" -ForegroundColor Cyan
 
     # Si estamos en Windows y existe iexpress.exe, compilar un unico .EXE autoextraible
     $iexpress = Join-Path $env:SystemRoot 'System32\iexpress.exe'
